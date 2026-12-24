@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Simulator } from './sim/Simulator'
-import type { Settings } from './sim/types'
+import type { Card, Prompt, Settings, Status } from './sim/types'
 import { Landing } from './landing/Landing'
 import { Credits } from './ui/Credits'
 import { Hud } from './ui/Hud'
@@ -10,6 +10,7 @@ import { loadSettings, saveSettings } from './settings'
 
 type Phase = 'landing' | 'leaving' | 'loading' | 'intro' | 'walking' | 'error'
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const CALM: Status = { gait: 'idle', stamina: 1, tired: false, running: false }
 const hasWebGL = () => { try { return Boolean(document.createElement('canvas').getContext('webgl2')) } catch { return false } }
 
 export function App() {
@@ -17,7 +18,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('landing'), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false)
   const [settings, setSettings] = useState<Settings>(loadSettings), [credits, setCredits] = useState(false), [place, setPlace] = useState(''), [fps, setFps] = useState(0), [credit, setCredit] = useState(''), [error, setError] = useState('')
 
-  const [drag, setDrag] = useState(false), refused = useRef(false)
+  const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false)
   // Chrome refuses a new capture for about a second after Esc, so the request is repeated. Embedded views never allow it: there we switch to dragging.
   const lock = useCallback((tries: unknown = 3) => {
     const left = typeof tries === 'number' ? tries : 3
@@ -36,10 +37,10 @@ export function App() {
     try {
       if (mod instanceof Error) throw mod
       if (!hasWebGL()) throw new Error('webgl')
-      const s = new mod.Simulator(host.current!, settings, { progress: (p, label) => setProgress({ p, label }), lock: setLocked, place: setPlace, fps: setFps, credit: setCredit }); sim.current = s
-            s.audio.volume = settings.volume; s.audio.start()
+      const s = new mod.Simulator(host.current!, settings, { progress: (p, label) => setProgress({ p, label }), lock: setLocked, place: setPlace, status: setStatus, prompt: setPrompt, card: setCard, edge: setEdge, fps: setFps, credit: setCredit }); sim.current = s
+      s.audio.volume = settings.volume; s.audio.start()
       await s.load(); s.start(); await wait(350); if (refused.current && !s.locked()) s.setDrag(true); setLocked(s.active()); setPhase('intro')
-      if (import.meta.env.DEV) { (window as any).__sim = s; const { SUN } = await import('./sim/sky'), dev = await import('./dev'); (window as any).__cap = (o: any) => dev.capture(s, SUN, o); if (dev.devView(s)) { s.player.enabled = true; setPhase('walking'); return } }
+      if (import.meta.env.DEV) { (window as any).__sim = s; const { SUN } = await import('./sim/sky'), dev = await import('./dev'); (window as any).__cap = (o: any) => dev.capture(s, SUN, o); if (dev.devView(s)) { s.player.enabled = true; if (location.search.includes('live')) s.setDrag(true); setPhase('walking'); return } }
       await s.playIntro(); setPhase('walking')
     } catch (e) {
       if (id !== run.current) return
@@ -48,7 +49,10 @@ export function App() {
     }
   }, [lock, settings])
   const change = useCallback((s: Settings) => { setSettings(s); saveSettings(s); sim.current?.setSettings(s) }, [])
-  const quit = useCallback(() => { run.current++; if (document.pointerLockElement) document.exitPointerLock(); sim.current?.dispose(); sim.current = null; setPhase('landing'); setLocked(false) }, [])
+  const quit = useCallback(() => { run.current++; if (document.pointerLockElement) document.exitPointerLock(); sim.current?.dispose(); sim.current = null; setPhase('landing'); setLocked(false); setPrompt(null); setCard(null); setPlace(''); setStatus(CALM) }, [])
+  const restart = useCallback(() => { sim.current?.restart(); lock() }, [lock])
+  // Ctrl is crouch: ask before an accidental Ctrl+W closes the tab in the middle of a walk
+  useEffect(() => { if (phase !== 'walking' || !locked || import.meta.env.DEV) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f) }, [phase, locked])
   useEffect(() => { if (import.meta.env.DEV && location.search.includes('view=')) void play() }, []) // eslint-disable-line
   useEffect(() => () => { run.current++; sim.current?.dispose(); sim.current = null }, [])
 
@@ -58,8 +62,8 @@ export function App() {
       <div ref={host} className="stage" data-on={phase === 'intro' || phase === 'walking'} />
       {(phase === 'loading' || phase === 'leaving' || phase === 'intro' || phase === 'error') && <Loading progress={progress.p} label={progress.label} done={phase === 'intro'} error={phase === 'error' ? error : ''} onRetry={play} onBack={quit} />}
       {showLanding && <Landing leaving={phase === 'leaving'} onPlay={play} onCredits={() => setCredits(true)} />}
-      {phase === 'walking' && <Hud credit={credit} place={place} fps={fps} dim={paused} drag={drag} />}
-      {paused && !credits && <Pause drag={drag} settings={settings} onChange={change} onResume={lock} onCredits={() => setCredits(true)} onQuit={quit} />}
+      {phase === 'walking' && <Hud credit={credit} place={place} status={status} prompt={prompt} card={card} edge={edge} fps={fps} dim={paused} drag={drag} keys={settings.keys} onCard={setCard} />}
+      {paused && !credits && <Pause settings={settings} onChange={change} onResume={lock} onRestart={restart} onCredits={() => setCredits(true)} onQuit={quit} />}
       {credits && <Credits onClose={() => setCredits(false)} />}
     </>
   )

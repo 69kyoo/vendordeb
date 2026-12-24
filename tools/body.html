@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Body export</title>
+<!-- Turns Microsoft Rocketbox FBX files (MIT) into public/models/body.glb.
+     1. put avatar.fbx, m_walk_neutral.fbx, m_run_slow_01.fbx, m_run_neutral.fbx, m_run_fast_01.fbx, m_idle_breathe_01.fbx, m_sit_chair_breathe_01.fbx into tools/rocketbox/
+     2. npm run dev, open http://localhost:5173/tools/body.html, press the button -->
+<button id="b">body.glb</button><pre id="o"></pre>
+<script type="module">
+import * as THREE from 'three'
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+const L = new FBXLoader(), base = new URLSearchParams(location.search).get('src') ?? '/tools/rocketbox/', load = async (n) => L.parse(await (await fetch(base + n + '.fbx')).arrayBuffer(), base)
+const CLIPS = { idle: 'm_idle_breathe_01', walk: 'm_walk_neutral', jog: 'm_run_slow_01', run: 'm_run_neutral', sprint: 'm_run_fast_01', sit: 'm_sit_chair_breathe_01' }
+const at = (o, n) => new THREE.Vector3().setFromMatrixPosition(o.getObjectByName(n).matrixWorld)
+export async function build() {
+  const a = await load('avatar'), src = a.getObjectByProperty('isSkinnedMesh', true), g = src.geometry, info = {}
+  const names = new Set(); a.traverse((b) => b.isBone && names.add(b.name))
+  const part = (pick, name) => {
+    const q = new THREE.BufferGeometry(), idx = []; for (const r of g.groups) if (pick(r.materialIndex)) for (let i = r.start; i < r.start + r.count; i++) idx.push(i)
+    for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) { const s = g.attributes[k], n = s.itemSize, A = k === 'skinIndex' ? Uint16Array : Float32Array, d = new A(idx.length * n); idx.forEach((v, i) => { for (let j = 0; j < n; j++) d[i * n + j] = s.array[v * n + j] }); q.setAttribute(k, new THREE.BufferAttribute(d, n)) }
+    const m = new THREE.SkinnedMesh(mergeVertices(q), new THREE.MeshStandardMaterial({ name })); m.name = name; m.bind(src.skeleton, src.bindMatrix); return m
+  }
+  const root = new THREE.Group(); root.name = 'body'; root.add(a.getObjectByName('Bip01'), part((i) => i === 0, 'clothes'), part((i) => i !== 0, 'head')); const clips = []
+  for (const [n, f] of Object.entries(CLIPS)) {
+    const o = await load(f), c = o.animations[0], mx = new THREE.AnimationMixer(o); mx.clipAction(c).play(); const T = c.duration, set = (t) => { mx.setTime(Math.min(t, T * 0.99999)); o.updateMatrixWorld(true) }
+    set(0); const p0 = at(o, 'Bip01_Pelvis').z; set(T); const dist = n === 'idle' || n === 'sit' ? 0 : (at(o, 'Bip01_Pelvis').z - p0) / 100
+    // phase 0 = left foot furthest forward, so that all gaits can be blended in step
+    let off = 0, best = -1e9; if (dist) for (let i = 0; i < 240; i++) { set((T * i) / 240); const d = at(o, 'Bip01_L_Foot').z - at(o, 'Bip01_Pelvis').z; if (d > best) { best = d; off = i / 240 } }
+    const N = Math.round(T * (dist ? 30 : 10)), times = [], rot = {}, pos = []
+    for (let i = 0; i <= N; i++) { const u = i / N; times.push(u * T); set(((u + off) % 1) * T); pos.push(o.getObjectByName('Bip01').getWorldPosition(new THREE.Vector3()).x, at(o, 'Bip01_Pelvis').y, 0); o.traverse((b) => { if (!b.isBone || !names.has(b.name) || b.name === 'Bip01_Footsteps') return; const r = (rot[b.name] ??= []), q = b.quaternion, l = r.length; const s = l && r[l - 4] * q.x + r[l - 3] * q.y + r[l - 2] * q.z + r[l - 1] * q.w < 0 ? -1 : 1; r.push(q.x * s, q.y * s, q.z * s, q.w * s) }) }
+    const tr = [new THREE.VectorKeyframeTrack('Bip01.position', times, pos)]
+    for (const [b, r] of Object.entries(rot)) { let still = true; for (let i = 4; i < r.length && still; i++) if (Math.abs(r[i] - r[i % 4]) > 1e-3) still = false; tr.push(new THREE.QuaternionKeyframeTrack(`${b}.quaternion`, still ? [0] : times, still ? r.slice(0, 4) : r)) }
+    const c2 = new THREE.AnimationClip(n, T, tr); c2.optimize(); clips.push(c2); set(0); info[n] = { pelvis: at(o, 'Bip01_Pelvis').toArray().map((v) => +v.toFixed(1)), foot: at(o, 'Bip01_L_Foot').toArray().map((v) => +v.toFixed(1)), dur: +T.toFixed(4), dist: +dist.toFixed(3), off, tracks: tr.length }
+  }
+  const glb = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips, trs: true }); info.bytes = glb.byteLength; return { glb, info }
+}
+window.build = build
+b.onclick = async () => { const { glb, info } = await build(); o.textContent = JSON.stringify(info, null, 1); const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([glb])); l.download = 'body.glb'; l.click() }
+</script>

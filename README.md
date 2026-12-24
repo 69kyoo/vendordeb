@@ -22,10 +22,16 @@ npm test
 | --- | --- |
 | W A S D | walk |
 | Mouse | look (drag with the button held if the browser refuses to capture the mouse) |
-| Shift | walk faster |
-| Esc | pause, release the mouse, settings |
+| Left Shift | sprint while held |
+| R | switch between walking and running |
+| Space | jump |
+| Left Ctrl or C | crouch |
+| E | sit down, read about a monument |
+| Esc | pause menu |
 | H | show or hide the controls |
 | F2 | frame rate |
+
+Keys can be changed under Beállítások. In a window the browser keeps Ctrl+W for itself, so use C to crouch while walking, or go full screen.
 
 ## Keys
 
@@ -38,10 +44,12 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/App.tsx`, `src/landing`, `src/ui` | landing page, loading screen, HUD, pause, credits |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
+| `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |
+| `src/sim/audio.ts`, `interact.ts` | sound layers, things to use and read about |
 | `src/sim/world/` | church, buildings, ground, furniture, monuments, vegetation, birds |
 | `src/data-facades.ts` | which photograph belongs to which wall |
 | `tools/` | scripts that generated the files in `public/` (Python and Node; only needed to rebuild the data) |
 
 ## Licence notes
 
-The map data in `public/data` is © OpenStreetMap contributors, ODbL. Facade textures keep the Creative Commons licence of their photograph, several of them share-alike. Keep the credits panel if you publish the site.
+The map data in `public/data` is © OpenStreetMap contributors, ODbL. Facade textures keep the Creative Commons licence of their photograph, several of them share-alike. Some sound files are CC BY or CC BY-SA too. Keep the credits panel if you publish the site.

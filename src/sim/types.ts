@@ -9,7 +9,14 @@ export interface CityData {
   regions: Record<string, P2[][][]>; curbs: P2[][]; marks: P2[][]; zebra: [number, number, number, number][]
   tracks: P2[][]; trees: [number, number, number, number, string][]
   furniture: Record<string, any[][]>; fences: P2[][]; hedges: P2[][]; beds: P2[][]
-  streets: [string, P2[]][]; squares: [string, P2[][]][]; church: P2[]; kistemplom: P2[]
+  traffic: [number, P2[]][]; info: [number, number, string, string, string, string, string][]; streets: [string, P2[]][]; squares: [string, P2[][]][]; church: P2[]; kistemplom: P2[]
 }
 export type Quality = 'low' | 'medium' | 'high'
-export interface Settings { sensitivity: number; quality: Quality; volume: number; invertY: boolean }
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'run' | 'crouch' | 'jump' | 'interact'
+export type Keys = Record<Action, string>
+export interface Settings { sensitivity: number; smoothing: number; headBob: number; quality: Quality; volume: number; invertY: boolean; keys: Keys }
+export type Gait = 'idle' | 'walk' | 'run' | 'sprint' | 'crouch' | 'air' | 'sit'
+/** What the HUD needs to know about the walker, sent only when something changed. */
+export interface Status { gait: Gait; stamina: number; tired: boolean; running: boolean }
+export interface Prompt { id: string; verb: string; name: string }
+export interface Card { title: string; lines: string[]; note?: string }

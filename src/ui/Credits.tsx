@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
 interface Credit { file: string; title: string; page: string; author: string; license: string; licenseUrl: string }
+const CC = 'https://creativecommons.org/', IA = 'https://archive.org/details/', WC = 'https://commons.wikimedia.org/wiki/File:', PD: [string, string] = ['közkincs', CC + 'publicdomain/mark/1.0/']
+const SOUNDS: [string, string, string, string, string?][] = [
+  ['Park, Keszthely', IA + 'aporee_70916_82687', 'Piotrek Zyla', ...PD], ['Szökőkút, Budapest', IA + 'aporee_47789_54307', 'Santiago Cáceres', ...PD], ['Városi tér, Cseljabinszk', IA + 'aporee_47679_54189', 'kaiowass', ...PD],
+  ['Károly körút, Budapest', IA + 'aporee_6208_7735', 'Frank Schulte', 'CC BY-SA 3.0', CC + 'licenses/by-sa/3.0/'], ['Villamos, Tours', IA + 'aporee_37651_43106', 'Vincent Duseigne', 'CC BY 3.0', CC + 'licenses/by/3.0/'],
+  ['Autók, Brüsszel', IA + 'aporee_72940_85161', 'Flavien Gillié', ...PD], ['Verebek, Brüsszel', IA + 'aporee_71526_83445', 'Flavien Gillié', ...PD], ['Feketerigó', IA + 'aporee_21611_84862', 'Flavien Gillié', ...PD],
+  ['Feketerigó (XC442745)', WC + 'Turdus_merula_-_Common_Blackbird_XC442745.mp3', 'James Ray', 'CC BY-SA 4.0', CC + 'licenses/by-sa/4.0/'], ['Széncinege (XC527981)', WC + 'Parus_major_-_Great_Tit_XC527981.mp3', 'Benoît Van Hecke', 'CC BY-SA 4.0', CC + 'licenses/by-sa/4.0/'],
+  ['Szél', IA + 'aporee_46235_52528', 'Milos Vojtěchovsky', ...PD], ['Szél (2)', IA + 'aporee_14824_17288', 'Joe Stevens', ...PD],
+  ["Lépések kövön", 'https://opengameart.org/content/fantozzis-footsteps-grasssand-stone', 'Fantozzi', 'CC0'], ['Lépések többféle talajon', 'https://opengameart.org/content/footsteps-on-different-surfaces', 'congusbongus, swuing és Ali_6868 felvételeiből', 'CC BY 3.0', CC + 'licenses/by/3.0/'],
+]
 const A = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>
 export function Credits({ onClose }: { onClose(): void }) {
   const [list, setList] = useState<Credit[]>([])
@@ -17,7 +26,12 @@ export function Credits({ onClose }: { onClose(): void }) {
         <p>A képeket kivágtuk, a perspektívát kiegyenesítettük, a fényerőt módosítottuk. Az így kapott textúrákra az eredeti kép licence érvényes.</p>
         <ul>{list.map((c) => <li key={c.file}><A href={c.page}>{c.title}</A>, {c.author}, <A href={c.licenseUrl}>{c.license}</A></li>)}</ul>
         <h3>Anyagok, égbolt, növények, szoftver</h3>
-        <p>PBR anyagok és égbolt: <A href="https://polyhaven.com/license">Poly Haven</A>, CC0. Fák: <A href="https://github.com/dgreenheck/ez-tree">EZ-Tree</A>, MIT. Megjelenítés: three.js és N8AO. Betűtípus: Archivo, SIL OFL. A hangokat a program állítja elő.</p>
+        <p>PBR anyagok és égbolt: <A href="https://polyhaven.com/license">Poly Haven</A>, CC0. Fák: <A href="https://github.com/dgreenheck/ez-tree">EZ-Tree</A>, MIT. Megjelenítés: three.js és N8AO. Betűtípus: Archivo, SIL OFL.</p>
+        <h3>A sétáló alakja</h3>
+        <p><A href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</A>, MIT, © 2020 Microsoft. A textúrát átszíneztük.</p>
+        <h3>Hangfelvételek</h3>
+        <p>Valódi felvételek, de nem Debrecenben készültek. Megvágtuk, szűrtük és hangosságban egymáshoz igazítottuk őket.</p>
+        <ul>{SOUNDS.map(([what, href, author, license, url]) => <li key={href}><A href={href}>{what}</A>, {author}, {url ? <A href={url}>{license}</A> : license}</li>)}</ul>
       </div>
     </section>
   )

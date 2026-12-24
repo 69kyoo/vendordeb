@@ -1,10 +1,32 @@
 import * as THREE from 'three'
-export interface FxOptions { macro?: number; square?: boolean; grooves?: boolean; photo?: boolean; grass?: boolean }
+import { DEEP } from '../data-relief'
+import { SUN } from './sky'
+export interface FxOptions { macro?: number; square?: boolean; grooves?: boolean; photo?: boolean; grass?: boolean; deep?: THREE.Texture }
 export const shared = { time: { value: 0 } }
 const NOISE = /* glsl */ `
 float vdHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vdNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vdHash(i),vdHash(i+vec2(1,0)),f.x),mix(vdHash(i+vec2(0,1)),vdHash(i+vec2(1,1)),f.x),f.y);}
 float vdFbm(vec2 p){return vdNoise(p)*.55+vdNoise(p*2.7+3.1)*.3+vdNoise(p*7.3+9.7)*.15;}`
+/**
+ * Windows and doorways that really lie behind the wall: the view ray is followed into a depth mask, so reveals, parallax and the sun's shadow inside them are right.
+ * Replaces the texture lookups of the standard material with ones at the displaced position.
+ */
+const DEEP_HEAD = /* glsl */ `
+uniform sampler2D deepMap;uniform vec3 deepSun;
+float deepAt(vec2 p){return textureLod(deepMap,p,0.).r*1.2;}`
+const DEEP_MAP = /* glsl */ `
+vec2 vdUv=vMapUv,vdGx=dFdx(vMapUv),vdGy=dFdy(vMapUv);float vdSun=1.;vec3 vdSide=vec3(0.);
+{vec3 N=normalize(vdNw),T=normalize(cross(vec3(0.,1.,0.),N));vec2 st=vec2(dot(vdW,T),vdW.y),sx=dFdx(st),sy=dFdy(st);
+vec2 g=vec2(vdGx.x*sx.x+vdGy.x*sy.x,vdGx.y*sx.y+vdGy.y*sy.y)/max(vec2(sx.x*sx.x+sy.x*sy.x,sx.y*sx.y+sy.y*sy.y),vec2(1e-12));
+float far=distance(vdW,cameraPosition),fade=1.-smoothstep(95.,150.,far);
+if(fade>0.&&abs(N.y)<.1){float D=deepAt(vMapUv)*fade;
+if(D>.03){vec3 V=normalize(vdW-cameraPosition);float vn=max(-dot(V,N),.06);vec2 o=vec2(dot(V,T),V.y)/vn*g;float t=D;bool hit=false;
+for(int i=1;i<=14;i++){float q=D*float(i)/14.;if(deepAt(vMapUv+o*q)*fade<q*.55){float a=q-D/14.,b=q;for(int j=0;j<4;j++){float c=(a+b)*.5;if(deepAt(vMapUv+o*c)*fade<c*.55)b=c;else a=c;}t=a;hit=true;break;}}
+vdUv=vMapUv+o*t;
+if(hit){bool h=deepAt(vMapUv+vec2(o.x*(t+.02),o.y*t))*fade<t*.55;vdSide=h?-sign(dot(V,T))*T:vec3(0.,-sign(V.y),0.);vec2 out_=h?vec2(sign(dot(V,T)),0.):vec2(0.,sign(V.y));vdUv+=out_*g*.05;}
+float ln=dot(deepSun,N);if(ln>.02){vec2 l=vec2(dot(deepSun,T),deepSun.y)/ln*g;vec2 p=vMapUv+o*t;float s=0.;for(int i=1;i<=5;i++){float k=t*float(i)/5.;s=max(s,1.-smoothstep(.2,.7,deepAt(p+l*k)*fade/max(t-k,.02)));}vdSun=1.-s*smoothstep(.02,.07,t);}
+}}}
+`
 /** Adds world-space variation (stains, paving bands, rustication grooves) to a standard material. */
 export function fx(m: THREE.MeshStandardMaterial, o: FxOptions) {
   m.onBeforeCompile = (s) => {
@@ -22,9 +44,17 @@ export function fx(m: THREE.MeshStandardMaterial, o: FxOptions) {
     if (o.grooves) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if(vdO.y>1.36&&vdO.y<7.4&&abs(vdNw.y)<.3){float f=fract((vdO.y-1.35)/.61);float d=min(f,1.-f)*.61;float k=1.-smoothstep(.012,.034,d);float aa=clamp(.02/max(fwidth(vdO.y),.0001),0.,1.);
       normal=normalize(normal+(viewMatrix*vec4(0.,f<.5?-1.:1.,0.,0.)).xyz*k*.75*aa);diffuseColor.rgb*=1.-.42*k*aa;}`)
+    if (o.deep) {
+      s.uniforms.deepMap = { value: o.deep }; s.uniforms.deepSun = { value: SUN }
+      const C = THREE.ShaderChunk, at = (c: string, v: string) => { const k = c.replaceAll(`, ${v} )`, ', vdUv, vdGx, vdGy )').replace(/texture2D\((?= (map|normalMap|roughnessMap),)/g, 'textureGrad('); if (k === c) throw new Error('three.js changed a texture chunk'); return k }
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${DEEP_HEAD}`).replace('#include <map_fragment>', DEEP_MAP + at(C.map_fragment, 'vMapUv'))
+        .replace('#include <lights_fragment_begin>', '#define VD_SUN vdSun\n#include <lights_fragment_begin>')
+        .replace('#include <normal_fragment_maps>', `${m.normalMap ? at(C.normal_fragment_maps, 'vNormalMapUv') : '#include <normal_fragment_maps>'}\nif(dot(vdSide,vdSide)>.5)normal=normalize((viewMatrix*vec4(vdSide,0.)).xyz);`)
+      if (m.roughnessMap) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', at(C.roughnessmap_fragment, 'vRoughnessMapUv'))
+    }
     if (o.photo) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `float roughnessFactor=mix(.28,.92,smoothstep(.02,.16,phL));`)
   }
-  m.customProgramCacheKey = () => JSON.stringify(o)
+  m.customProgramCacheKey = () => JSON.stringify({ ...o, deep: !!o.deep, n: !!m.normalMap })
   return m
 }
 export class Materials {
@@ -42,14 +72,15 @@ export class Materials {
     const m = new THREE.MeshStandardMaterial({ map: this.tex(`${b}_diff.jpg`, true, size), normalMap: this.tex(`${b}_nor.jpg`, false, size), roughnessMap: arm, vertexColors: true, ...p })
     this.all[key] = fx(m, o); return m
   }
+  private deep(name: string) { return DEEP.includes(name) ? this.tex(`facades/${name}_win.png`, false) : undefined }
   tile(key: string, name: string) {
     const b = `facades/${name}`
     const m = new THREE.MeshStandardMaterial({ map: this.tex(`${b}_diff.jpg`, true), normalMap: this.tex(`${b}_nor.jpg`, false), roughnessMap: this.tex(`${b}_arm.jpg`, false), vertexColors: true, normalScale: new THREE.Vector2(1.2, 1.2) })
-    this.all[key] = fx(m, { macro: 0.16 }); return m
+    this.all[key] = fx(m, { macro: 0.16, deep: this.deep(name) }); return m
   }
   photo(name: string) {
     const m = new THREE.MeshStandardMaterial({ map: this.tex(`facades/${name}.jpg`, true), vertexColors: true, roughness: 0.9 })
-    this.all[`f:${name}`] = fx(m, { photo: true }); return m
+    this.all[`f:${name}`] = fx(m, { photo: true, deep: this.deep(name) }); return m
   }
   plain(key: string, color: THREE.ColorRepresentation, roughness = 0.7, metalness = 0, extra: THREE.MeshStandardMaterialParameters = {}, o?: FxOptions) {
     const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, ...extra }); this.all[key] = o ? fx(m, o) : m; return m
@@ -92,12 +123,12 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   M.pbr('chWall', 'painted_plaster_wall', 3.4, { color: '#ffe190' }, { macro: 0.14, grooves: true })
   M.pbr('chTrim', 'painted_plaster_wall', 2.4, { color: '#ffeaaa' }, { macro: 0.12 })
   M.pbr('chWhite', 'painted_plaster_wall', 2, { color: '#fffaf0' }, { macro: 0.12 })
-  M.pbr('chStone', 'grey_plaster_03', 2.4, { color: '#cfc9bd' }, { macro: 0.5 })
+  M.pbr('chStone', 'grey_plaster_03', 1.3, { color: '#c6cbce', normalScale: v2(1.3) }, { macro: 0.5 })
   M.plain('chRoof', '#7f9089', 0.5, 0.35, {}, { macro: 0.35 })
   M.plain('copper', '#3b2f2a', 0.42, 0.55, {}, { macro: 0.4 })
   M.plain('verdigris', '#6f8f7c', 0.6, 0.3, {}, { macro: 0.5 })
   M.plain('gold', '#d9a93c', 0.3, 0.9)
-  M.plain('glass', '#1a2224', 0.07, 0.1, { envMapIntensity: 1.5 })
+  M.plain('glass', '#59666b', 0.05, 0.62, { envMapIntensity: 1.15 })
   M.plain('frame', '#2c3b33', 0.55)
   M.plain('door', '#3a2416', 0.5)
   M.plain('louvre', '#3b2519', 0.75)
@@ -113,7 +144,7 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   M.plain('lampGlass', '#fff6df', 0.2, 0, { emissive: '#ffe9b8', emissiveIntensity: 0.12 })
   M.plain('greenPaint', '#1f4a38', 0.5, 0.1)
   M.plain('leaf', '#46642b', 0.9, 0, {}, { macro: 1.1 })
-  M.plain('soil', '#4a3827', 1, 0, {}, { macro: 0.6 })
+  M.pbr('soil', 'brown_mud_leaves_01', 1.6, { color: '#c9b8a4' }, { macro: 0.4 })
   M.plain('color', '#ffffff', 0.55)
   M.plain('awning', '#e9e2d3', 0.85, 0, { side: THREE.DoubleSide })
   return M

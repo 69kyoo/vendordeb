@@ -25,7 +25,7 @@ function squareLamp(): Piece[] {
     ['iron', cyl(0.46, 0.42, 0.18, 8)], ['iron', cyl(0.34, 0.3, 0.95, 8), M4(0, 0.18, 0)], ['iron', lathe([[0.34, 1.1], [0.4, 1.18], [0.36, 1.3], [0.24, 1.42], [0.2, 1.6], [0.17, 2.4], [0.2, 2.45], [0.2, 2.55], [0.16, 2.6], [0.13, 6], [0.17, 6.05], [0.17, 6.2], [0.12, 6.28], [0.1, 10.6], [0.15, 10.66], [0.15, 10.82], [0.09, 10.9], [0.07, 12.4], [0.02, 12.5]], 12)],
     ['iron', new THREE.TorusGeometry(0.74, 0.03, 6, 28), M4(0, 3.6, 0, 0, Math.PI / 2)],
   ]
-  for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; p.push(['iron', box(0.72, 0.03, 0.03), M4(Math.cos(a) * 0.38, 3.6, -Math.sin(a) * 0.38, a)]); p.push(['leaf', new THREE.IcosahedronGeometry(0.27, 1), M4(Math.cos(a) * 0.74, 3.72, -Math.sin(a) * 0.74, a, 0, 0, [1, 0.8, 1]), '#b7d08a']); for (let j = 0; j < 5; j++) p.push(['color', new THREE.IcosahedronGeometry(0.055, 0), M4(Math.cos(a + (j - 2) * 0.13) * (0.86 + (j % 2) * 0.1), 3.62 + ((j * 7) % 5) * 0.06, -Math.sin(a + (j - 2) * 0.13) * (0.86 + (j % 2) * 0.1)), '#c9334a']) }
+  for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; p.push(['iron', box(0.72, 0.03, 0.03), M4(Math.cos(a) * 0.38, 3.6, -Math.sin(a) * 0.38, a)]); p.push(['black', new THREE.SphereGeometry(0.21, 12, 6, 0, 6.3, 1.57, 1.57), M4(Math.cos(a) * 0.74, 3.7, -Math.sin(a) * 0.74)]) }
   // scroll at the top and the bracket with its bell lantern (+x points to the tracks)
   const sc: [number, number, number][] = []; for (let k = 0; k <= 26; k++) { const a = -Math.PI * 0.5 + (k / 26) * Math.PI * 3.1, r = 0.72 * (1 - k / 34); sc.push([-0.72 + 0.0 + Math.cos(a) * r + 0.72 * 0, 13.1 + Math.sin(a) * r, 0]) } sc.unshift([0, 11.8, 0], [-0.12, 12.2, 0]); p.push(['iron', tube(sc, 0.032, 60, 5)])
   p.push(['iron', tube([[0, 9.2, 0], [0.9, 9.35, 0], [2.1, 9.3, 0]], 0.035)], ['iron', tube([[0, 8.2, 0], [0.5, 8.35, 0], [1, 8.8, 0], [1.6, 9.28, 0]], 0.026)], ['iron', new THREE.TorusGeometry(0.24, 0.02, 5, 18), M4(0.45, 8.95, 0)], ['iron', new THREE.TorusGeometry(0.14, 0.02, 5, 14), M4(0.95, 9.12, 0)])
@@ -38,16 +38,17 @@ const bench = (): Piece[] => { const p: Piece[] = []; for (let k = 0; k < 4; k++
 const bin = (): Piece[] => [['black', cyl(0.05, 0.05, 1, 8), M4(0, 0, -0.2)], ['greenPaint', cyl(0.19, 0.22, 0.62, 16), M4(0, 0.28, 0)], ['black', new THREE.TorusGeometry(0.22, 0.02, 6, 20), M4(0, 0.9, 0, 0, Math.PI / 2)]]
 const bike = (): Piece[] => [['metal', tube([[-0.4, 0, 0], [-0.4, 0.62, 0], [-0.28, 0.8, 0], [0.28, 0.8, 0], [0.4, 0.62, 0], [0.4, 0, 0]], 0.026, 24)]]
 const hydrant = (): Piece[] => [['color', lathe([[0.15, 0], [0.15, 0.06], [0.09, 0.08], [0.09, 0.7], [0.13, 0.74], [0.13, 0.86], [0.06, 0.95], [0, 0.97]], 14), M4(0, 0, 0), '#b3281f'], ['color', new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10), M4(0, 0.62, 0, 0, 0, Math.PI / 2), '#b3281f']]
-const planter = (): Piece[] => [['curb', new THREE.CylinderGeometry(0.62, 0.45, 0.62, 20).translate(0, 0.31, 0)], ['soil', new THREE.CircleGeometry(0.56, 18), M4(0, 0.625, 0, 0, -Math.PI / 2)], ['leaf', new THREE.IcosahedronGeometry(0.5, 2), M4(0, 0.78, 0, 0, 0, 0, [1, 0.6, 1]), '#b7d08a'], ...Array.from({ length: 16 }, (_, k): Piece => ['color', new THREE.IcosahedronGeometry(0.05, 0), M4(Math.cos(k * 2.4) * 0.09 * Math.sqrt(k * 1.7), 1.06 - k * 0.012, Math.sin(k * 2.4) * 0.09 * Math.sqrt(k * 1.7)), k % 3 ? '#d8486a' : '#f2ede2'])]
+const planter = (): Piece[] => [['curb', new THREE.CylinderGeometry(0.62, 0.45, 0.62, 20).translate(0, 0.31, 0)], ['soil', new THREE.CircleGeometry(0.56, 18), M4(0, 0.625, 0, 0, -Math.PI / 2)]]
 const signal = (): Piece[] => { const p: Piece[] = [['metal', cyl(0.06, 0.05, 3.4, 10)], ['black', box(0.3, 0.92, 0.2), M4(0, 2.95, 0.12)]]; ['#5a1512', '#5a4312', '#1fbf62'].forEach((c, k) => { p.push(['color', new THREE.CircleGeometry(0.1, 16), M4(0, 3.24 - k * 0.29, 0.225), c]); p.push(['black', new THREE.CylinderGeometry(0.115, 0.115, 0.14, 14, 1, true, Math.PI * 0.5, Math.PI), M4(0, 3.24 - k * 0.29, 0.28, 0, Math.PI / 2)]) }); return p }
 
 export interface Solid { x: number; y: number; r: number }
 export function buildFurniture(c: CityData, mask: GroundMask, mats: Record<string, THREE.Material>) {
   const g = new THREE.Group(), F = c.furniture, solids: Solid[] = [], gy = (x: number, y: number) => (mask.at(x, y) === 'road' ? -0.1 : 0)
   const place = (l: any[][], r = 0, turn = 0) => l.map(([x, y, a = 0]) => { if (r) solids.push({ x, y, r }); return M4(x, gy(x, y), -y, a + turn) })
+  const racks = F.bike.filter(([x, y]) => Math.hypot(x - 5, y + 100) > 3) // the kiosk's position is read from a photograph and overlaps one mapped rack
   instance(g, squareLamp(), place(F.lampC, 0.42), mats); instance(g, streetLamp(), place(F.lampS, 0.18), mats)
-  instance(g, bench(), place(F.bench, 0.55, Math.PI / 2), mats); instance(g, bin(), place(F.bin, 0.25), mats); instance(g, hydrant(), place(F.hydrant, 0.18), mats)
-  instance(g, bike(), F.bike.flatMap(([x, y, a]) => [-1, 0, 1].map((k) => M4(x - Math.sin(a) * k * 0.8, gy(x, y), -(y + Math.cos(a) * k * 0.8), a))), mats); F.bike.forEach(([x, y]) => solids.push({ x, y, r: 0.7 }))
+  instance(g, bench(), place(F.bench, 0, Math.PI / 2), mats); instance(g, bin(), place(F.bin, 0.25), mats); instance(g, hydrant(), place(F.hydrant, 0.18), mats)
+  instance(g, bike(), racks.flatMap(([x, y, a]) => [-1, 0, 1].map((k) => M4(x - Math.sin(a) * k * 0.8, gy(x, y), -(y + Math.cos(a) * k * 0.8), a))), mats); racks.forEach(([x, y]) => solids.push({ x, y, r: 0.7 }))
   instance(g, planter(), place(F.planter, 0.62), mats); instance(g, signal(), place(F.signal, 0.15, Math.PI / 2), mats)
   instance(g, [['metal', cyl(0.07, 0.03, 9, 10)], ['gold', new THREE.SphereGeometry(0.08, 10, 8), M4(0, 9.05, 0)]], place(F.flag, 0.15), mats)
   // bus stops with shelter and name board

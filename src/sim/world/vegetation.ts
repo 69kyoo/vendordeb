@@ -93,6 +93,10 @@ export class Vegetation {
       const inn = inset(poly, 0.8), xs = inn.map((v) => v[0]), ys = inn.map((v) => v[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), flowers = ['#c43a3a', '#f2efe9', '#e8b23a', '#d8628a']
       for (let i = 0; i < (x1 - x0) * (y1 - y0) * 60; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0); if (!inPolygon(x, y, inn)) continue; const f = r() < 0.16; if (f) c.set(flowers[Math.floor(vh(x, y) * 4)]); else c.setHSL(0.25, 0.45, 0.42 + r() * 0.2); card(x, 0.12 + r() * (f ? 0.32 : 0.2), -y, 0, 1, 0, f ? 0.05 : 0.09, c) }
     }
+    // hanging baskets on the big lamps and the planters: trailing foliage with blossoms
+    const bunch = (x: number, y: number, z: number, R: number, n: number, sag: number) => { for (let i = 0; i < n; i++) { const t = r() * 6.283, v = r() * 1.5 - 0.5, q = Math.sqrt(Math.max(0, 1 - v * v)), k = R * (0.8 + r() * 0.35), f = r() < 0.3; if (f) c.set(r() < 0.75 ? '#d23a55' : '#f3e9ea'); else c.setHSL(0.24 + r() * 0.05, 0.42, 0.42 + r() * 0.2 + v * 0.1); card(x + Math.cos(t) * q * k, y + (v < 0 ? v * R * sag : v * R * 0.75), z + Math.sin(t) * q * k, Math.cos(t) * q, Math.max(v, 0), Math.sin(t) * q, f ? 0.045 : 0.075 + r() * 0.03, c) } }
+    for (const [x, y, a = 0] of this.c.furniture.lampC) for (let k = 0; k < 6; k++) { const t = a + (k * Math.PI) / 3; bunch(x + Math.cos(t) * 0.74, 3.74, -y - Math.sin(t) * 0.74, 0.27, 110, 1.3) }
+    for (const [x, y] of this.c.furniture.planter) bunch(x, 0.72, -y, 0.56, 420, 0.5)
     for (const h of this.c.hedges) for (let i = 0; i + 1 < h.length; i++) run(h[i], h[i + 1], 0.7, 1.1)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
     const m = leafMaterial(this.leafMap, '#ffffff', '.004'); m.vertexColors = true; m.alphaTest = 0.35; const o = new THREE.Mesh(g, m); o.castShadow = false; o.receiveShadow = true; this.group.add(boxes, o)

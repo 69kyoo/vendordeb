@@ -298,11 +298,18 @@ for e,l in lines:
     n=T(e).get('name')
     if n and T(e).get('highway') in('tertiary','residential','pedestrian','living_street','service','footway') and near.intersects(l):places.append([n,[r2(c) for c in l.simplify(1).coords]])
 sqs=[[T(e)['name'],pj(q)] for e in D if e['type'] in('way','relation') and T(e).get('name') and (T(e).get('highway')=='pedestrian' and (T(e).get('area')=='yes' or e['type']=='relation') or T(e).get('leisure')=='park') for q in parts(geom(e))]
+# roads with motor traffic (for the sound of traffic) and what OSM knows about monuments (for the cards in the game)
+W={'tertiary':1,'tertiary_link':.8,'residential':.35,'living_street':.15}
+traffic=[[W[T(e)['highway']],[r2(c) for c in l.simplify(1).coords]] for e,l in lines if T(e).get('highway') in W and near.intersects(l)]
+def info(e):
+    t=T(e);x,y=P(e) if e['type']=='node' else geom(e).representative_point().coords[0]
+    return [round(x,2),round(y,2),t['name'],t.get('memorial') or t.get('artwork_type') or t.get('historic') or 'artwork',t.get('artist_name',''),t.get('start_date',''),t.get('inscription','')]
+infos=[info(e) for e in D if T(e).get('name') and (T(e).get('historic') in('memorial','monument','archaeological_site') or T(e).get('tourism')=='artwork') and (e['type']=='node' or geom(e))]
 c0=np.array([(-29+15)/2,(49.5+65.8)/2]);fx=np.array([.938,.347]);bk=np.array([-.347,.938])
 half=Polygon([tuple(c0+fx*u+bk*d) for u,d in((-60,4.2),(60,4.2),(60,80),(-60,80))])
 ctr=hipRoof(max(parts(church.intersection(half)),key=lambda g:g.area).buffer(1.1,join_style='mitre',mitre_limit=2),'hip',7.2,0,10)
 churchRoof=[nr,len(ctr)];roofs.extend(ctr)
-city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
+city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
 os.makedirs(os.path.join(R,'public/data'),exist_ok=True)
 json.dump(city,open(os.path.join(R,'public/data/city.json'),'w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
 np.array(roofs,dtype='<f4').tofile(os.path.join(R,'public/data/roofs.bin'))

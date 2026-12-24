@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Batch } from '../batch'
 import { ccw, rng, segDist } from '../geo'
 import { FACADES, type FacadeDef } from '../../data-facades'
+import { RAISED } from '../../data-relief'
 import type { BuildingData, CityData, P2 } from '../types'
 const len = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1])
 const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
@@ -16,6 +17,25 @@ function facadeFor(b: BuildingData, p: P2, q: P2): FacadeDef | undefined {
 /** Extrudes OSM footprints. Photo facades where a licensed photograph exists, generic tiles (approximation) elsewhere. */
 export function buildBuildings(c: CityData, roofs: Float32Array, mats: Record<string, THREE.Material>) {
   const B = new Batch(110), white = new THREE.Color(1, 1, 1), stone = new THREE.Color('#d8d2c6')
+  /** Wall plus everything that stands out of it: balconies, bays, awnings, sills and window heads, with the same picture on their front. */
+  const put = (m: string, a: P2, b: P2, y0: number, y1: number, uv: [number, number, number, number], col?: THREE.Color) => {
+    B.wall(m, a, b, y0, y1, uv, col); const parts = RAISED[m.replace('f:', '')], L = len(a, b); if (!parts || L < 0.6 || y1 <= y0 || Math.abs(a[0]) > 340 || Math.abs(a[1]) > 400) return
+    const [u0, v0, u1, v1] = uv, n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L], lo = Math.min(u0, u1), hi = Math.max(u0, u1), at: P2 = [(a[0] + b[0]) / 2, -(a[1] + b[1]) / 2], C = col ?? white
+    for (const [pu0, pv0, pu1, pv1, d, awn] of parts) for (let k = Math.floor(lo - pu0); k + pu0 < hi; k++) for (let j = Math.floor(v0 - pv0); j + pv0 < v1; j++) {
+      let s0 = (pu0 + k - u0) / (u1 - u0), s1 = (pu1 + k - u0) / (u1 - u0), ua = pu0 + k, ub = pu1 + k; if (s0 > s1) { [s0, s1] = [s1, s0]; [ua, ub] = [ub, ua] }
+      const h0 = y0 + ((pv0 + j - v0) / (v1 - v0)) * (y1 - y0), h1 = y0 + ((pv1 + j - v0) / (v1 - v0)) * (y1 - y0); if (s0 < -0.002 || s1 > 1.002 || h0 < y0 - 0.01 || h1 > y1 + 0.01) continue
+      const P = (s: number, h: number, o: number) => { const q = lerp(a, b, s); return [q[0] + n[0] * o, h, -(q[1] + n[1] * o)] }, va = pv0 + j, vb = pv1 + j, N = [n[0], 0, -n[1]], side = [(b[0] - a[0]) / L, 0, -(b[1] - a[1]) / L], neg = side.map((x) => -x)
+      if (awn) { // cloth falls outwards, the valance hangs down
+        const hm = h0 + (h1 - h0) * 0.3, vm = va + (vb - va) * 0.3, sl = Math.hypot(d, h1 - hm), nn = [(N[0] * (h1 - hm)) / sl, d / sl, (N[2] * (h1 - hm)) / sl]
+        B.face(m, [P(s0, hm, d), P(s1, hm, d), P(s1, h1, 0.02), P(s0, h1, 0.02)], [[ua, vm], [ub, vm], [ub, vb], [ua, vb]], nn, C, at); B.face(m, [P(s0, h0, d), P(s1, h0, d), P(s1, hm, d), P(s0, hm, d)], [[ua, va], [ub, va], [ub, vm], [ua, vm]], N, C, at)
+        B.face('awning', [P(s1, hm, d), P(s0, hm, d), P(s0, h1, 0.02), P(s1, h1, 0.02)], [[0, 0], [1, 0], [1, 1], [0, 1]], nn.map((x) => -x), C, at); continue
+      }
+      const e = (ub - ua) * Math.min(0.12, d / ((s1 - s0) * L) / 2), w = (vb - va) * 0.12
+      B.face(m, [P(s0, h0, d), P(s1, h0, d), P(s1, h1, d), P(s0, h1, d)], [[ua, va], [ub, va], [ub, vb], [ua, vb]], N, C, at)
+      B.face(m, [P(s1, h0, d), P(s1, h0, 0), P(s1, h1, 0), P(s1, h1, d)], [[ub, va], [ub - e, va], [ub - e, vb], [ub, vb]], side, C, at); B.face(m, [P(s0, h0, 0), P(s0, h0, d), P(s0, h1, d), P(s0, h1, 0)], [[ua + e, va], [ua, va], [ua, vb], [ua + e, vb]], neg, C, at)
+      B.face(m, [P(s0, h1, d), P(s1, h1, d), P(s1, h1, 0), P(s0, h1, 0)], [[ua, vb - w], [ub, vb - w], [ub, vb], [ua, vb]], [0, 1, 0], C, at); B.face(m, [P(s0, h0, 0), P(s1, h0, 0), P(s1, h0, d), P(s0, h0, d)], [[ua, va], [ub, va], [ub, va + w], [ua, va + w]], [0, -1, 0], C, at)
+    }
+  }
   // buildings with split photo facades need wall edges cut at the joints
   const splits = FACADES.flatMap((f) => (f.a && f.b ? [f.a, f.b] : []))
   for (const b of c.buildings) {
@@ -35,28 +55,28 @@ export function buildBuildings(c: CityData, roofs: Float32Array, mats: Record<st
         if (f.a && f.b) {
           const W = len(f.a, f.b), at = (w: P2) => { let t = segDist(w[0], w[1], f.a!, f.b!)[1]; if (f.flip) t = 1 - t; return t }
           void W
-          if (f.mirror) { const m = lerp(p, q, 0.5); B.wall(k, p, m, 0, eave, [0.002, 0, 0.998, 1]); B.wall(k, m, q, 0, eave, [0.998, 0, 0.002, 1]) }
-          else B.wall(k, p, q, 0, eave, [at(p), 0, at(q), 1])
+          if (f.mirror) { const m = lerp(p, q, 0.5); put(k, p, m, 0, eave, [0.002, 0, 0.998, 1]); put(k, m, q, 0, eave, [0.998, 0, 0.002, 1]) }
+          else put(k, p, q, 0, eave, [at(p), 0, at(q), 1])
         } else {
           const n = Math.max(1, Math.round(L / f.rep!)), u = L < f.rep! * 0.6 ? L / f.rep! : n, y0 = f.base ? 4 : 0
-          if (f.base) B.wall(f.base, p, q, 0, y0, [0, 0, Math.max(1, Math.round(L / 3.4)) / 4, 1], pale)
-          B.wall(k, p, q, y0, eave, [0, 0, u, f.th ? (eave - y0) / f.th : 1])
+          if (f.base) put(f.base, p, q, 0, y0, [0, 0, Math.max(1, Math.round(L / 3.4)) / 4, 1], pale)
+          put(k, p, q, y0, eave, [0, 0, u, f.th ? (eave - y0) / f.th : 1])
         }
         return
       }
       const bays = L < 2.2 ? 0 : Math.max(1, Math.round(L / (b.style === 'block' ? 3.6 : 3.1))), u0 = Math.floor(r() * 4) / 4
       const uv = (v0: number, v1: number): [number, number, number, number] => bays ? [u0, v0, u0 + bays / 4, v1] : [u0, v0, u0 + 0.02 * L, v1]
-      if (b.style === 'nave') { B.wall('whiteStone', p, q, 0, eave, [0, 0, L, eave], tint); return }
+      if (b.style === 'nave') { put('whiteStone', p, q, 0, eave, [0, 0, L, eave], tint); return }
       if (b.style === 'house' || b.style === 'plain') {
-        if (b.style === 'house') B.wall('house', p, q, 0, eave - fas, uv(0, 1), tint)
-        else B.wall('plain', p, q, 0, eave - fas, bays ? [0, 0, Math.max(1, Math.round(L / 6)), 1] : [0, 0, 0.05, 1], tint)
+        if (b.style === 'house') put('house', p, q, 0, eave - fas, uv(0, 1), tint)
+        else put('plain', p, q, 0, eave - fas, bays ? [0, 0, Math.max(1, Math.round(L / 6)), 1] : [0, 0, 0.05, 1], tint)
       } else if (b.style === 'block') {
-        const n = b.n ?? Math.round(eave / 3); B.wall('block', p, q, 0, eave - fas, uv(0, n / 2), tint)
+        const n = b.n ?? Math.round(eave / 3); put('block', p, q, 0, eave - fas, uv(0, n / 2), tint)
       } else {
         const n = b.n ?? Math.max(2, Math.round(eave / 3.9)), fh = (eave - fas) / (n + 0.12), g = fh * 1.12
-        B.wall(b.style === 'shop' ? 'gShop' : 'gArch', p, q, 0, g, uv(0, 1), pale); B.wall('classic', p, q, g, eave - fas, uv(0, (n - 1) / 2), tint)
+        put(b.style === 'shop' ? 'gShop' : 'gArch', p, q, 0, g, uv(0, 1), pale); put('classic', p, q, g, eave - fas, uv(0, (n - 1) / 2), tint)
       }
-      B.wall('render', p, q, eave - fas, eave, [0, 0, L, fas], tint)
+      put('render', p, q, eave - fas, eave, [0, 0, L, fas], tint)
     }
     poly.forEach((p, i) => wall(p, poly[(i + 1) % poly.length]))
     for (const h of b.holes ?? []) { const w = [...ccw(h)].reverse(); w.forEach((p, i) => wall(p, w[(i + 1) % w.length])) }

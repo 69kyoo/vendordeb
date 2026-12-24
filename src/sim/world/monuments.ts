@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Batch } from '../batch'
+import { ccw } from '../geo'
 import { shared } from '../materials'
 import { textTexture, signMaterial, type Solid } from './furniture'
 import type { CityData, P2 } from '../types'
@@ -31,7 +32,7 @@ export function buildMonuments(c: CityData, models: Models, mats: Record<string,
     S(10.4, 0.18, 6.2, 0, 0, 0); S(9.2, 0.2, 5.4, 0, 0.18, 0); S(8.4, 0.5, 4.6, 0, 0.38, 0); S(6.6, 0.42, 3.6, 0, 0.88, 0); S(2, 0.25, 2.2, -2.3, 1.3, 0.3); S(2, 0.25, 2.2, 2.3, 1.3, 0.3)
     S(2.1, 1.5, 2.1, 0, 1.3, 0); S(2.3, 0.14, 2.3, 0, 2.76, 0)
     const pier = new THREE.CylinderGeometry(1.02, 1.28, 2.7, 4, 1).rotateY(Math.PI / 4).translate(0, 1.35, 0); b.geo('marble', pier.toNonIndexed(), at(M4(0, 2.9, 0)), pale); S(1.75, 0.16, 1.75, 0, 5.58, 0)
-    figure('kossuth', 'bronze', at(M4(0, 5.72, 0, 0, 0, 0, [1.9, 1.9, 1.9]))); figure('group1', 'bronze', at(M4(-2.4, 1.5, 0.3, 0, 0, 0, [1.18, 1.18, 1.18]))); figure('group2', 'bronze', at(M4(2.4, 1.5, 0.3, 0, 0, 0, [1.18, 1.18, 1.18]))); label('KOSSUTH', 1.1, 0.26, at(M4(0, 4.9, 1.03, 0, -0.07)))
+    figure('kossuth', 'bronze', at(M4(0, 5.72, 0, 0, 0, 0, [1.9, 1.9, 1.9]))); figure('group1', 'bronze', at(M4(-2.4, 1.5, 0.3, 0, 0, 0, [1.18, 1.18, 1.18]))); figure('group2', 'bronze', at(M4(2.4, 1.5, 0.3, 0, 0, 0, [1.18, 1.18, 1.18]))); label('KOSSUTH', 1.1, 0.26, at(M4(0, 4.9, 0.78, 0, -0.068)))
     walls.push([[-5.2, -3.1], [5.2, -3.1], [5.2, 3.1], [-5.2, 3.1]].map(([u, v]) => { const p = new THREE.Vector3(u, 0, v).applyMatrix4(R); return [p.x, -p.z] as P2 }))
   }
   // --- other statues (figure sculpts are generic approximations)
@@ -50,7 +51,7 @@ export function buildMonuments(c: CityData, models: Models, mats: Record<string,
       const w = new Batch(); w.flat('w', [p], 0.42); g.add(w.build({ w: water }, { cast: false })); b.flat('mosaic', [p], 0.06); b.sweep('marble', p, [[0.3, 0], [0.32, 0.42], [0.26, 0.56], [0.14, 0.62], [-0.06, 0.6], [-0.16, 0.5], [-0.16, 0.06]], rimM); walls.push(p); continue
     }
     // Phoenix fountain: a raised blue-mosaic basin around a shallow marble pool (heights read from photographs)
-    const w = new Batch(); w.flat('w', [p], 1.08); g.add(w.build({ w: water }, { cast: false })); b.flat('mosaic', [p], 0.7); b.sweep('render', p, [[0.12, 0], [0.12, 1.02]], new THREE.Color('#e6d9bd'))
+    const w = new Batch(); w.flat('w', [p], 1.08); g.add(w.build({ w: water }, { cast: false })); b.flat('mosaic', [p], 0.7); { const q = ccw(p), cx = q.reduce((t, w2) => t + w2[0], 0) / q.length, cy = q.reduce((t, w2) => t + w2[1], 0) / q.length; b.flat('square', [q.map(([a1, a2]) => { const l = Math.hypot(a1 - cx, a2 - cy); return [a1 + ((a1 - cx) / l) * 4, a2 + ((a2 - cy) / l) * 4] as P2 })], 0.004) } b.sweep('render', p, [[0.12, 0], [0.12, 1.02]], new THREE.Color('#e6d9bd'))
     b.sweep('marble', p, [[0.12, 1.02], [0.34, 1.04], [0.38, 1.12], [0.36, 1.26], [0.24, 1.33], [-0.16, 1.33], [-0.24, 1.24], [-0.24, 0.7]], rimM); walls.push(p)
   }
   {
@@ -77,7 +78,7 @@ export function buildMonuments(c: CityData, models: Models, mats: Record<string,
     const o = new THREE.Mesh(new THREE.CircleGeometry(1.75, 48), new THREE.MeshStandardMaterial({ map: t, color: '#a39c90', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })); o.rotation.x = -Math.PI / 2; o.position.set(-24.2, 0.006, 11.1); o.receiveShadow = true; g.add(o)
   }
   // --- kiosk, clock, well, café terrace (positions from the tower photograph)
-  { const [x, y] = [5, -100]; b.geo('greenPaint', new THREE.CylinderGeometry(1.25, 1.25, 2.6, 8).translate(0, 1.3, 0), M4(x, 0, -y)); b.geo('greenPaint', new THREE.CylinderGeometry(1.6, 1.55, 0.22, 8), M4(x, 2.68, -y)); b.geo('copper', new THREE.ConeGeometry(1.5, 0.95, 8), M4(x, 3.25, -y)); b.geo('gold', new THREE.SphereGeometry(0.13, 10, 8), M4(x, 3.8, -y)); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4 + Math.PI / 8; b.geo('glass', new THREE.PlaneGeometry(0.72, 1.15), M4(x + Math.sin(a) * 1.165, 1.6, -y + Math.cos(a) * 1.165, a)) } solids.push({ x, y, r: 1.4 }) }
+  { const [x, y] = [5, -100]; b.geo('greenPaint', new THREE.CylinderGeometry(1.25, 1.25, 2.6, 8).translate(0, 1.3, 0), M4(x, 0, -y)); b.geo('greenPaint', new THREE.CylinderGeometry(1.6, 1.55, 0.22, 8), M4(x, 2.68, -y)); b.geo('copper', new THREE.ConeGeometry(1.5, 0.95, 8), M4(x, 3.25, -y)); b.geo('gold', new THREE.SphereGeometry(0.13, 10, 8), M4(x, 3.8, -y)); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4 + Math.PI / 8; const f = (q: number) => M4(x + Math.sin(a) * q, 1.6, -y + Math.cos(a) * q, a), at = (w: number, h: number, u: number, v: number) => b.geo('greenPaint', box(w, h, 0.06), f(1.17).multiply(M4(u, v, 0))); b.geo('glass', new THREE.PlaneGeometry(0.7, 1.15), f(1.168)); at(0.06, 1.3, -0.38, -0.65); at(0.06, 1.3, 0.38, -0.65); at(0.82, 0.07, 0, 0.58); at(0.82, 0.07, 0, -0.65); at(0.035, 1.2, 0, -0.6); b.geo('greenPaint', box(0.78, 0.5, 0.035), f(1.165).multiply(M4(0, -1.35, 0))); b.geo('gold', box(0.8, 0.03, 0.03), f(1.18).multiply(M4(0, 0.8, 0))) } solids.push({ x, y, r: 1.4 }) }
   { const [x, y] = [2, -106]; for (const s of [-0.7, 0.7]) b.geo('greenPaint', new THREE.CylinderGeometry(0.06, 0.08, 3.3, 10).translate(0, 1.65, 0), M4(x + s, 0, -y)); b.geo('greenPaint', box(1.9, 0.75, 0.24), M4(x, 2.6, -y)); for (const s of [1, -1]) label('14:50', 1.6, 0.5, M4(x, 2.97, -y + s * 0.125, s > 0 ? 0 : Math.PI), '#ffb34a', '#0c0d0c'); solids.push({ x: x - 0.7, y, r: 0.15 }, { x: x + 0.7, y, r: 0.15 }) }
   { const [x, y] = [5, -116]; b.geo('marble', new THREE.CylinderGeometry(1.15, 1.25, 0.95, 8).translate(0, 0.475, 0), M4(x, 0, -y), pale); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; b.geo('black', new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6).translate(0, 0.95, 0), M4(x + Math.cos(a), 0.9, -y + Math.sin(a))); b.geo('black', new THREE.TorusGeometry(0.5, 0.025, 5, 12, Math.PI / 2), M4(x + Math.cos(a) * 0.5, 2.8, -y + Math.sin(a) * 0.5, -a)) } b.geo('black', new THREE.TorusGeometry(1, 0.03, 6, 24), M4(x, 2.8, -y, 0, Math.PI / 2)); b.geo('gold', new THREE.SphereGeometry(0.1, 8, 6), M4(x, 3.35, -y)); solids.push({ x, y, r: 1.35 }) }
   const cols = ['#e9e4d8', '#c9c2b2', '#e9e4d8', '#d9cfba']

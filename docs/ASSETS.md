@@ -49,6 +49,7 @@ Further Commons photographs were used only as references for measuring and model
 | Asset | Source | Licence | Attribution | Use |
 | --- | --- | --- | --- | --- |
 | `textures/asphalt_02_*` | [Poly Haven: asphalt_02](https://polyhaven.com/a/asphalt_02) | CC0 1.0 | none required | roads |
+| `textures/brown_mud_leaves_01_*` | [Poly Haven: brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) | CC0 1.0 | none required | soil in the beds |
 | `textures/clay_roof_tiles_02_*` | [Poly Haven: clay_roof_tiles_02](https://polyhaven.com/a/clay_roof_tiles_02) | CC0 1.0 | none required | red roofs |
 | `textures/concrete_pavement_02_*` | [Poly Haven: concrete_pavement_02](https://polyhaven.com/a/concrete_pavement_02) | CC0 1.0 | none required | square paving, pavements |
 | `textures/concrete_pavers_02_*` | [Poly Haven: concrete_pavers_02](https://polyhaven.com/a/concrete_pavers_02) | CC0 1.0 | none required | tram bed, park paths |
@@ -63,7 +64,33 @@ Further Commons photographs were used only as references for measuring and model
 
 These are generic surfaces. They do not depict Debrecen.
 
-## 4. Made for this project
+## 4. Sound recordings
+
+All 18 files in `public/audio/` are real recordings, cut, filtered, levelled and re-encoded by `tools/make_audio.py`. **None was recorded in Debrecen**; they stand in for the kind of place. Where the player hears them is worked out from the mapped roads, tracks, trees and fountains.
+
+| File in `public/audio/` | Recording | Author | Licence | Use |
+| --- | --- | --- | --- | --- |
+| `birds1, birds2` | [Field recording, Keszthely](https://archive.org/details/aporee_70916_82687) | Piotrek Zyla | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | park bed |
+| `water` | [Fountain, Palatinus, Budapest](https://archive.org/details/aporee_47789_54307) | Santiago Cáceres | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | fountains |
+| `city1, city2, city3, road1` | [City square, Chelyabinsk](https://archive.org/details/aporee_47679_54189) | kaiowass | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | city bed, near road |
+| `road2` | [Károly körút, Budapest](https://archive.org/details/aporee_6208_7735) | Frank Schulte | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | near road; this file stays CC BY-SA 3.0 |
+| `trams` | [Tram, Tours](https://archive.org/details/aporee_37651_43106) | Vincent Duseigne | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | passing trams |
+| `cars` | [Avenue Wielemans Ceuppens, Brussels](https://archive.org/details/aporee_72940_85161) | Flavien Gillié | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | passing cars |
+| `sparrow` | [Field recording, Brussels](https://archive.org/details/aporee_71526_83445) | Flavien Gillié | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | sparrows |
+| `blackbird` | [Field recording](https://archive.org/details/aporee_21611_84862); [XC442745](https://commons.wikimedia.org/wiki/File:Turdus_merula_-_Common_Blackbird_XC442745.mp3) | Flavien Gillié; James Ray | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/); [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | blackbirds; this file is CC BY-SA 4.0 |
+| `tit` | [XC527981](https://commons.wikimedia.org/wiki/File:Parus_major_-_Great_Tit_XC527981.mp3) | Benoît Van Hecke | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | great tits; this file stays CC BY-SA 4.0 |
+| `wind1` | [Field recording](https://archive.org/details/aporee_46235_52528) | Milos Vojtěchovsky | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | wind |
+| `wind2` | [Field recording](https://archive.org/details/aporee_14824_17288) | Joe Stevens | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) | wind |
+| `stone` | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone); [Footsteps on different surfaces](https://opengameart.org/content/footsteps-on-different-surfaces) | Fantozzi; congusbongus, from recordings by swuing | CC0 1.0; [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | steps on paving |
+| `grass, gravel` | [Footsteps on different surfaces](https://opengameart.org/content/footsteps-on-different-surfaces) | congusbongus, from recordings by swuing and Ali_6868 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | steps on grass and gravel |
+
+## 5. The walker's body
+
+| Asset | Source | Licence | Use |
+| --- | --- | --- | --- |
+| `models/body.glb`, `body_diff.jpg`, `body_nor.jpg` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Male_Adult_07 and its walk, run and idle animations | MIT, © 2020 Microsoft | The visible body and its shadow. Head removed, texture recoloured. Jumping, crouching and sitting are computed in `src/sim/body.ts`, not motion captured |
+
+## 6. Made for this project
 
 | Asset | Made by | Note |
 | --- | --- | --- |
@@ -71,13 +98,13 @@ These are generic surfaces. They do not depict Debrecen.
 | `facades/classic, gArch, gShop, block, house, plain` | `tools/make_tiles.py` | Procedural, **not** real facades |
 | `models/*.bin` | `tools/make_statues.py` | Original sculpts, approximate figures |
 | `preview/landing.jpg` | Rendered by the simulator itself (`src/dev.ts`) | Contains the CC BY-SA textures above |
-| All sound | `src/sim/audio.ts` | Synthesised at run time, no recordings |
+| `facades/*_win.png` | `tools/make_relief.py` | Depth of windows, balconies and awnings, marked by hand on the photographs. **Depths are estimates** |
 
-## 5. Software
+## 7. Software
 
 three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures are used for the trees), N8AO (CC0-1.0 per its package), postprocessing (Zlib), 3d-tiles-renderer (Apache-2.0), Archivo typeface (SIL OFL 1.1).
 
-## 6. What is verified and what is approximated
+## 8. What is verified and what is approximated
 
 | Element | Status |
 | --- | --- |
@@ -88,12 +115,15 @@ three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures ar
 | Roof shapes | Estimated, except where photographs show them |
 | Kistemplom | Tower photo-textured and measured; the nave's side windows are assumed |
 | Phoenix fountain | Outline real, heights and levels read from photographs, simplified |
+| Terrain | Flat. Only kerbs and the church steps change height |
+| Place names, information cards | Real, from OSM; monuments that are not modelled get no card |
+| Traffic and trams | Heard, not seen |
 | Statues | Position and overall pose real, figures approximate |
 | Trees | 16 individually mapped, 19 placed from a photograph, 279 spaced along mapped rows, 90 scattered in mapped green areas. Species are generic |
 | Lamp posts | 8 historic posts placed from a photograph, 16 continue their rhythm, 150 street lamps spaced along streets |
 | Street furniture | Partly mapped in OSM, partly placed by rule |
 
-## 7. Sources that were checked and rejected
+## 9. Sources that were checked and rejected
 
 | Source | Reason |
 | --- | --- |
