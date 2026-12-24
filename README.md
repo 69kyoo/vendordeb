@@ -1,6 +1,6 @@
 # VENDORDEB
 
-A first-person walk around Kossuth tér, the Reformed Great Church and Piac utca in Debrecen, in the browser. The interface is Hungarian.
+A first-person free-running game around Kossuth tér, the Reformed Great Church and Piac utca in Debrecen, in the browser. Explore freely and discover twelve real landmarks, or race against your own best time on four routes. The interface is Hungarian.
 
 It is a custom reconstruction from OpenStreetMap data and freely licensed photographs, not photogrammetry. [docs/ASSETS.md](docs/ASSETS.md) lists every asset, its licence, and which parts are real and which are estimated.
 
@@ -20,13 +20,15 @@ npm test
 
 | Key | Action |
 | --- | --- |
-| W A S D | walk |
+| W A S D | move |
 | Mouse | look (drag with the button held if the browser refuses to capture the mouse) |
 | Left Shift | sprint while held |
 | R | switch between walking and running |
-| Space | jump |
-| Left Ctrl or C | crouch |
+| Space | jump, or vault a hedge, flower bed or fence in front of you |
+| Left Ctrl or C | crouch, or slide when sprinting |
 | E | sit down, read about a monument |
+| M | map |
+| T | restart the timed run |
 | Esc | pause menu |
 | H | show or hide the controls |
 | F2 | frame rate |
@@ -41,7 +43,8 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 
 | Path | Content |
 | --- | --- |
-| `src/App.tsx`, `src/landing`, `src/ui` | landing page, loading screen, HUD, pause, credits |
+| `src/App.tsx`, `src/landing`, `src/ui` | main menu, loading screen, HUD, radar and map, pause, credits, interface sounds (synthesised in `sfx.ts`) |
+| `src/sim/game.ts`, `gates.ts` | landmarks, timed routes, medals, saved progress (in the browser's local storage), light gates |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
 | `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |

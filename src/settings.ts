@@ -1,6 +1,6 @@
 import type { Action, Keys, Settings } from './sim/types'
 const KEY = 'vendordeb.settings'
-export const KEYS: Keys = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', run: 'KeyR', crouch: 'ControlLeft', jump: 'Space', interact: 'KeyE' }
+export const KEYS: Keys = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', run: 'KeyR', crouch: 'KeyC', jump: 'Space', interact: 'KeyE' }
 const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
 const base = (): Settings => ({ sensitivity: 1, smoothing: 0.15, headBob: calm() ? 0 : 1, quality: 'high', volume: 0.7, invertY: false, keys: { ...KEYS } })
 const num = (v: unknown, lo: number, hi: number, d: number) => { const n = Number(v); return v === null || v === undefined || v === '' || Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n)) }

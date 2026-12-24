@@ -1,49 +1,92 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { keyName } from '../settings'
+import type { Simulator } from '../sim/Simulator'
+import { clock, type GameEvent, type GameView } from '../sim/game'
 import type { Card, Gait, Keys, Prompt, Status } from '../sim/types'
-const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés' }
+import { BigMap, Radar } from './Radar'
+import { MEDAL } from './Routes'
+const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás' }
 
 export function Guide({ keys: k, drag }: { keys: Keys; drag: boolean }) {
   const K = ({ c }: { c: string }) => <kbd>{keyName(c)}</kbd>
   return (
     <dl className="keys">
-      <div><dt><K c={k.forward} /><K c={k.left} /><K c={k.back} /><K c={k.right} /></dt><dd>séta</dd></div>
-      <div><dt><K c={k.sprint} /></dt><dd>sprint, amíg nyomod</dd></div>
-      <div><dt><K c={k.run} /></dt><dd>futás be és ki</dd></div>
-      <div><dt><K c={k.jump} /></dt><dd>ugrás</dd></div>
-      <div><dt><K c={k.crouch} />{k.crouch === 'ControlLeft' && <kbd>C</kbd>}</dt><dd>guggolás</dd></div>
-      <div><dt><kbd>Egér</kbd></dt><dd>{drag ? 'körülnézés lenyomott gombbal' : 'körülnézés'}</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd>szünet</dd></div>
+      <div><dt><K c={k.forward} /><K c={k.left} /><K c={k.back} /><K c={k.right} /></dt><dd>mozgás</dd></div>
+      <div><dt><K c={k.sprint} /></dt><dd>sprint</dd></div>
+      <div><dt><K c={k.jump} /></dt><dd>ugrás, átugrás</dd></div>
+      <div><dt><K c={k.crouch} /></dt><dd>guggolás, sprintből csúszás</dd></div>
+      <div><dt><K c={k.run} /></dt><dd>séta vagy futás</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd>térkép</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>{drag ? 'szünet (nézelődés lenyomott gombbal)' : 'szünet'}</dd></div>
     </dl>
   )
 }
+/** The diamond that hangs over the next goal, pinned to the screen edge when the goal is out of sight. */
+function Marker({ sim, game }: { sim: RefObject<Simulator | null>; game: GameView }) {
+  const el = useRef<HTMLDivElement>(null), out = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let raf = 0; const loop = () => {
+      raf = requestAnimationFrame(loop); const s = sim.current, e = el.current; if (!s?.map || !e) return; const v = s.view(), t = v.target; e.hidden = !t; if (!t) return
+      const d = Math.hypot(t.x - v.x, t.y - v.y), p = s.project(t.x, t.y, t.name ? 4 : 5.4); let x = p.x - 0.5, y = p.y - 0.5; if (p.behind) { x = -x; y = Math.abs(y) + 0.5 }
+      const k = Math.max(Math.abs(x) / 0.44, Math.abs(y) / 0.36, 1), off = p.behind || k > 1; if (off) { x /= k; y /= k } else y = Math.max(-0.36, y)
+      e.style.transform = `translate(${((x + 0.5) * innerWidth).toFixed(1)}px, ${((y + 0.5) * innerHeight).toFixed(1)}px)`; e.dataset.off = String(off); e.style.opacity = String(t.name ? Math.min(1, Math.max(0, (d - 8) / 10)) : 1); const m = `${Math.round(d)} m`; if (out.current!.textContent !== m) out.current!.textContent = m
+    }
+    raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf)
+  }, [sim, game])
+  return <div className="marker" ref={el}><i /><span ref={out} /></div>
+}
+function Clock({ sim }: { sim: RefObject<Simulator | null> }) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => { let raf = 0; const f = () => { raf = requestAnimationFrame(f); if (ref.current && sim.current) ref.current.textContent = clock(sim.current.game.time) }; f(); return () => cancelAnimationFrame(raf) }, [sim])
+  return <b ref={ref} />
+}
+const sign = (d: number) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2).replace('.', ',')}`
 
-interface Props { credit: string; place: string; status: Status; prompt: Prompt | null; card: Card | null; edge: boolean; fps: number; dim: boolean; drag: boolean; keys: Keys; onCard(c: null): void }
-export function Hud({ credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
+interface Props { sim: RefObject<Simulator | null>; game: GameView; banner: { id: number; e: GameEvent } | null; map: boolean; onMap(on: boolean): void; onAgain(): void; onLeave(): void; credit: string; place: string; status: Status; prompt: Prompt | null; card: Card | null; edge: boolean; fps: number; dim: boolean; drag: boolean; keys: Keys; onCard(c: null): void }
+export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
   const [guide, setGuide] = useState(true), [stats, setStats] = useState(false), [gait, setGait] = useState(''), [press, setPress] = useState(0), last = useRef<Prompt | null>(null), shut = useRef<Card | null>(null)
   if (prompt) last.current = prompt; if (card) shut.current = card
-  const p = prompt ?? last.current, c = card ?? shut.current
+  const p = prompt ?? last.current, c = card ?? shut.current, racing = game.mode === 'count' || game.mode === 'run', R = game.result
   useEffect(() => {
-    const t = setTimeout(() => setGuide(false), 12000), k = (e: KeyboardEvent) => { if (e.code === 'KeyH' && !Object.values(keys).includes('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (e.code === keys.interact && !e.repeat) setPress((n) => n + 1) }
-    window.addEventListener('keydown', k); return () => { clearTimeout(t); window.removeEventListener('keydown', k) }
-  }, [keys])
+    const k = (e: KeyboardEvent) => {
+      if (e.repeat || dim) return; const free = (code: string) => e.code === code && !Object.values(keys).includes(code)
+      if (free('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (free('KeyM')) onMap(!map); if (e.code === keys.interact) setPress((n) => n + 1)
+      if (game.mode !== 'free' && free('KeyT')) onAgain(); if (game.mode === 'done' && e.code === 'Enter') onLeave()
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [keys, dim, map, game.mode, onMap, onAgain, onLeave])
+  useEffect(() => { const t = setTimeout(() => setGuide(false), 11000); return () => clearTimeout(t) }, [])
   // the word follows a settled gait, so a single step or a kerb does not make it flicker
-  useEffect(() => { const w = GAIT[s.gait], t = setTimeout(() => setGait(w), s.gait === 'air' ? 0 : w ? 140 : 700); return () => clearTimeout(t) }, [s.gait])
+  useEffect(() => { const w = GAIT[s.gait], t = setTimeout(() => setGait(w), ['air', 'slide', 'vault'].includes(s.gait) ? 0 : w ? 140 : 700); return () => clearTimeout(t) }, [s.gait])
   useEffect(() => { if (!card) return; const t = setTimeout(() => onCard(null), 14000); return () => clearTimeout(t) }, [card, onCard])
   useEffect(() => { if (card && !prompt) { const t = setTimeout(() => onCard(null), 1500); return () => clearTimeout(t) } }, [card, prompt, onCard])
-  const breath = s.stamina < 0.995 || s.tired
+  const e = banner?.e
   return (
     <div className="hud" data-dim={dim}>
-      <div className="status" key={place}>
-        <p className="gait" data-on={Boolean(gait)}>{gait || '\u00a0'}</p>
-        <div className="breath" data-on={breath} data-tired={s.tired} role="meter" aria-label="Állóképesség" aria-valuenow={Math.round(s.stamina * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${s.stamina})` }} /></div>
-        {place && <p className="where">{place}</p>}
+      <Marker sim={sim} game={game} />
+      <div className="corner">
+        <Radar sim={sim} game={game} />
+        <div className="status">
+          {place && <p className="where" key={place}>{place}</p>}
+          <div className="breath" data-tired={s.tired} role="meter" aria-label="Állóképesség" aria-valuenow={Math.round(s.stamina * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${s.stamina})` }} /></div>
+          <p className="gait">{s.tired ? 'Kifulladtál' : gait || '\u00a0'}</p>
+        </div>
       </div>
+      {racing && <div className="timer"><Clock sim={sim} /><p>{game.next} / {game.total} kapu{game.delta !== undefined && <span key={game.next} data-ahead={game.delta < 0}>{sign(game.delta)}</span>}</p></div>}
+      {game.mode === 'count' && <p className="count" key={game.count}>{game.count}</p>}
+      {e?.type === 'go' && game.mode === 'run' && <p className="count go" key={banner!.id}>Rajt!</p>}
+      {e?.type === 'found' && <div className="banner" key={banner!.id} role="status"><p>Felfedezted</p><h2>{e.name}</h2><span>{e.n} / {e.of} hely</span></div>}
+      {game.mode === 'done' && R && <div className="result" role="status">
+        <h2>{R.record ? 'Új rekord' : 'Beértél'}</h2><p className="time">{clock(R.time)}</p>
+        <p className="best"><i className="medal" data-m={R.medal} />{R.medal ? `${MEDAL[R.medal]}érem` : 'Most nincs érem'}{R.previous !== undefined && <span data-ahead={R.time < R.previous}>{sign(R.time - R.previous)}</span>}</p>
+        <p className="acts"><span><kbd>T</kbd> újra</span><span><kbd>Enter</kbd> szabad játék</span></p>
+      </div>}
       <i className="dot" data-on={Boolean(prompt) && s.gait !== 'sit'} />
       <p className="prompt" data-on={Boolean(prompt)} aria-live="polite">{p && <><kbd key={press} data-hit={press > 0}>{keyName(keys.interact)}</kbd><span>{p.verb}{p.name && <b>{p.name}</b>}</span></>}</p>
       <aside className="card" data-on={Boolean(card)}>{c && <><h3>{c.title}</h3>{c.lines.map((l) => <p key={l}>{l}</p>)}{c.note && <p className="note">{c.note}</p>}<p className="note">Adatok: OpenStreetMap</p></>}</aside>
       <p className="edge" data-on={edge}>Eddig tart a bejárható terület</p>
-      <div className="guide" data-on={guide && !card}><Guide keys={keys} drag={drag} /><p><kbd>H</kbd> újra előhozza</p></div>
+      <div className="guide" data-on={guide && !card && game.mode !== 'done'}><Guide keys={keys} drag={drag} /><p><kbd>H</kbd> irányítás mutatása</p></div>
+      {map && <BigMap sim={sim} game={game} />}
       {credit && <p className="credit">{credit}</p>}
       {stats && <p className="fps">{Math.round(fps)} FPS</p>}
     </div>

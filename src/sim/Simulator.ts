@@ -7,6 +7,8 @@ import { Ambience } from './audio'
 import { Body } from './body'
 import { CollisionWorld } from './collision'
 import { inPolygon, segDist, smoothLine } from './geo'
+import { Game, landmarks, loadProgress, type GameEvent, type GameView, type Landmark } from './game'
+import { Gates } from './gates'
 import { Interactions } from './interact'
 import { GroundMask } from './mask'
 import { createMaterials, shared } from './materials'
@@ -23,7 +25,7 @@ import { Birds } from './world/birds'
 import { Vegetation } from './world/vegetation'
 import type { Card, CityData, P2, Prompt, Settings, Status } from './types'
 
-export interface Hooks { progress(p: number, label: string): void; lock(locked: boolean): void; place(name: string): void; status(s: Status): void; prompt(p: Prompt | null): void; card(c: Card | null): void; edge(on: boolean): void; fps(v: number): void; credit(text: string): void }
+export interface Hooks { progress(p: number, label: string): void; lock(locked: boolean): void; place(name: string): void; status(s: Status): void; prompt(p: Prompt | null): void; card(c: Card | null): void; game(v: GameView): void; event(e: GameEvent | { type: 'slide' | 'vault' }): void; edge(on: boolean): void; fps(v: number): void; credit(text: string): void }
 /** On the axis of the main portal, 50 m out, looking at the church. */
 export const START: P2 = churchWorld(1.5, 50), START_YAW = Math.atan2(0.347, 0.938), START_PITCH = 0.17
 const PROFILE = { low: { ratio: 0.8, shadow: 2048, half: 95 }, medium: { ratio: 1, shadow: 4096, half: 140 }, high: { ratio: 1.25, shadow: 8192, half: 190 } }
@@ -31,7 +33,7 @@ const frame = () => new Promise<void>((r) => { const t = setTimeout(r, 60); requ
 
 export class Simulator {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 4000); readonly audio = new Ambience(); body?: Body; actions?: Interactions
-  readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player
+  readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; readonly gates = new Gates()
   private composer?: EffectComposer; private ao?: any; private smaa?: SMAAPass; private sun = new THREE.DirectionalLight('#fff0d8', 3.7); private shadowAt = new THREE.Vector3(1e9, 0, 0)
   private city!: CityData; private mask!: GroundMask; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
   private intro?: { t: number; dur: number; done: () => void }; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
@@ -40,9 +42,9 @@ export class Simulator {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; patchShadows(); this.camera.layers.enable(BODY_LAYER); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.info.autoReset = false
     host.appendChild(r.domElement); this.scene.fog = new THREE.FogExp2('#b9c9d8', 0.00125); this.scene.environmentIntensity = 1.35
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host)
-    const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (e.code === 'Escape' && this.drag) this.setDrag(false) }
+    const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (this.intro && !e.repeat) this.skipIntro(); if (e.code === 'Escape' && this.drag) this.setDrag(false) }
     const use = (e: KeyboardEvent) => { if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact() }, hide = () => this.audio.hidden(document.hidden)
-    document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); document.addEventListener('visibilitychange', hide)
+    document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); document.addEventListener('visibilitychange', hide); const skip = () => this.skipIntro(); host.addEventListener('pointerdown', skip); this.cleanup.push(() => host.removeEventListener('pointerdown', skip))
     this.cleanup.push(() => { document.removeEventListener('pointerlockchange', lock); window.removeEventListener('keydown', esc); window.removeEventListener('keydown', use); document.removeEventListener('visibilitychange', hide) })
   }
   locked = () => document.pointerLockElement === this.host
@@ -54,7 +56,18 @@ export class Simulator {
   /** E key: does what the prompt on screen offers. */
   interact() { const p = this.player; if (p.seat) { p.standUp(); return } const t = this.actions?.find(p.pos, p.yaw) && this.actions.current; if (!t) return; const c = t.run(); this.hooks.card(c ?? null) }
   /** Back to the starting point without loading the city again. */
-  restart() { this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.veg.update(this.camera.position); this.shadowAt.set(1e9, 0, 0); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
+  restart() { if (this.game.mode !== 'free') this.game.leave(); this.home() }
+  /** Puts the player on the start line of a timed run and begins the countdown. */
+  startRun(id: string) {
+    const r = this.game.start(id); if (!r) return; const [a, b] = r.points; this.home(); this.player.place(a, Math.atan2(a[0] - b[0], b[1] - a[1]), 0.02); this.player.frozen = true
+  }
+  leaveRun() { this.player.frozen = false; this.game.leave() }
+  /** What the radar and the on-screen marker need, read once per frame. */
+  view() { const P = this.player; return { x: P.pos[0], y: P.pos[1], yaw: P.yaw, speed: P.speed, time: this.game.time, target: this.game.target(P.pos) } }
+  /** Screen position of a map point, 0..1. */
+  project(x: number, y: number, h: number) { const v = this.pv.set(x, h, -y).project(this.camera); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 } }
+  private pv = new THREE.Vector3(); get map() { return this.city } get places(): Landmark[] { return this.game.places }
+  private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.veg.update(this.camera.position); this.shadowAt.set(1e9, 0, 0); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
   /** Loads everything and reports real progress: finished downloads plus finished build steps. */
   async load() {
     const mgr = new THREE.LoadingManager(), files = { done: 0, total: 1 }, STEPS = tilesEnabled() ? 21 : 20; let step = 0, shaders = 0, label = 'Térképadatok letöltése', best = 0
@@ -78,12 +91,13 @@ export class Simulator {
     this.birds = new Birds(); this.scene.add(this.birds.group)
     await next('A sétáló alakja'); this.body = await Body.load(mgr, this.ground); this.scene.add(this.body.group)
     // collision
-    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)) } W.addPolygon(c.church); W.addPolygon(kis.wall); mon.walls.forEach((w) => W.addPolygon(w)); c.beds.forEach((b) => W.addPolygon(b))
-    for (const l of [...c.fences, ...c.hedges]) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addSegment(l[i], l[i + 1])
+    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)) } W.addPolygon(c.church); W.addPolygon(kis.wall); mon.walls.forEach((w) => W.addPolygon(w)); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
+    for (const [set, h] of [[c.fences, 1.4], [c.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
     for (const [x, y, a] of c.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], w = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; W.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + w[0] * o, y + u[1] * k + w[1] * o] as P2), 0.47) }
     for (const s of [...mon.solids, ...fur.solids, ...this.veg.trunks]) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
     W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
+    this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
     this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 0.06; this.scene.add(this.sun, this.sun.target, this.me.light, this.me.light.target)
     if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
     await next('Textúrák betöltése'); mgr.itemEnd('scene'); await texturesReady; if (errors.length) console.warn('Hiányzó fájlok:', errors)
@@ -121,9 +135,12 @@ export class Simulator {
   start() { this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; this.render(dt); this.measure(dt) }; this.raf = requestAnimationFrame(loop) }
   /** Camera descends from above the square into the walker's eyes. */
   playIntro(dur = 6.5) { this.player.enabled = false; return new Promise<void>((done) => { this.intro = { t: 0, dur, done } }) }
+  skipIntro() { if (this.intro && this.intro.t > 0.4) this.intro.t = Math.max(this.intro.t, this.intro.dur - 0.05) }
+  private walk = 0; private walked = 0
   private render(dt: number) { this.time += dt; this.tick(dt); this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
   private tick(dt: number) {
-    shared.time.value = this.time; const P = this.player; P.update(dt); const fov = this.wide + P.kick; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'); P.update(held ? 0 : dt); if (P.enabled && !held) { this.game.update(P.pos, dt); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
+    this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time); const fov = this.wide + P.kick; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     if (this.body) { this.body.update(P, dt); this.body.group.visible = !this.intro; this.me.follow(this.body.group.position) }
     if (this.intro) {
       const I = this.intro; I.t += dt; const k = Math.min(1, I.t / I.dur), e = k * k * k * (k * (k * 6 - 15) + 10), cam = this.camera, end = cam.position.clone(), qe = cam.quaternion.clone()
@@ -139,7 +156,7 @@ export class Simulator {
     this.placeT += dt; if (this.placeT > 0.12) {
       this.placeT = 0; const [x, y] = P.pos, n = this.placeName(x, y), b = this.world.bounds; if (n !== this.spot) { this.spot = n; this.spotFor = 0 } else this.spotFor += 0.12; if (this.shown !== this.spot && (this.spotFor > 0.9 || !this.shown)) { this.shown = this.spot; this.hooks.place(this.shown) }
       this.hooks.edge(x < b.x0 + 4 || x > b.x1 - 4 || y < b.y0 + 4 || y > b.y1 - 4)
-      const q = !P.enabled ? undefined : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
+      const q = !P.enabled ? undefined : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.game.mode === 'count' || this.game.mode === 'run' ? undefined : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
     }
   }
   private updateShadow(p: THREE.Vector3) {
@@ -158,6 +175,6 @@ export class Simulator {
   }
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cleanup.forEach((f) => f()); this.player?.dispose(); this.audio.dispose(); this.composer?.dispose()
-    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const k of m.material ? [m.material].flat() : []) { for (const v of Object.values(k)) if (v instanceof THREE.Texture) v.dispose(); k.dispose() } }); this.renderer.dispose(); this.renderer.domElement.remove()
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const k of m.material ? [m.material].flat() : []) { for (const v of Object.values(k)) if (v instanceof THREE.Texture) v.dispose(); k.dispose() } }); if (this.walk) this.game.walked(this.walk); this.renderer.dispose(); this.renderer.domElement.remove()
   }
 }

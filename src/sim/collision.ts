@@ -1,7 +1,7 @@
 import { inPolygon, segDist } from './geo'
 import type { P2 } from './types'
 const CELL = 8
-interface Seg { a: P2; b: P2; top: number }
+interface Seg { a: P2; b: P2; top: number; vault?: number }
 interface Disc { x: number; y: number; r: number; top: number }
 interface Deck { p: P2[]; top: number }
 const ALWAYS = Infinity
@@ -19,7 +19,10 @@ export class CollisionWorld {
     p.forEach((a, i) => this.addSegment(a, p[(i + 1) % p.length], top))
     if (top < ALWAYS) { const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); this.put(this.decks, Math.min(...xs) - 0.3, Math.min(...ys) - 0.3, Math.max(...xs) + 0.3, Math.max(...ys) + 0.3, { p, top }) }
   }
-  addSegment(a: P2, b: P2, top = ALWAYS) { this.put(this.segs, Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, { a, b, top }) }
+  /** Low barriers that can be vaulted. `keepOut`: planted ground behind them where nobody should land. */
+  private keepOut: P2[][] = []
+  addBarrier(l: P2[], vault: number, closed = false) { if (closed) this.keepOut.push(l); for (let i = 0; i + (closed ? 0 : 1) < l.length; i++) this.addSegment(l[i], l[(i + 1) % l.length], ALWAYS, vault) }
+  addSegment(a: P2, b: P2, top = ALWAYS, vault?: number) { this.put(this.segs, Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, { a, b, top, vault }) }
   addDisc(x: number, y: number, r: number, top = ALWAYS) { this.put(this.discs, x - r - 1, y - r - 1, x + r + 1, y + r + 1, { x, y, r, top }) }
   /** Highest low obstacle under a point that feet at height z can rest on. */
   deck(x: number, y: number, z: number): number {
@@ -27,6 +30,28 @@ export class CollisionWorld {
     for (const o of this.discs.get(k) ?? []) if (o.top <= z + 0.12 && o.top > h && Math.hypot(x - o.x, y - o.y) < o.r + 0.16) h = o.top
     for (const o of this.decks.get(k) ?? []) if (o.top <= z + 0.12 && o.top > h && (inPolygon(x, y, o.p) || o.p.some((a, i) => segDist(x, y, a, o.p[(i + 1) % o.p.length])[0] < 0.24))) h = o.top
     return h
+  }
+  /** Whether a circle on the ground touches nothing. `move` cannot answer this: it also stays put when it is wedged. */
+  clear(x: number, y: number, r: number): boolean {
+    const k = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`, b = this.bounds; if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false
+    return !(this.segs.get(k) ?? []).some((s) => segDist(x, y, s.a, s.b)[0] < r - 0.01) && !(this.discs.get(k) ?? []).some((d) => Math.hypot(x - d.x, y - d.y) < r + d.r - 0.01)
+  }
+  /** Whether someone standing here can walk off in at least one direction. */
+  private roomy([x, y]: P2, r: number) { for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4); if ([0.3, 0.6, 0.9, 1.2].every((d) => this.clear(x + c * d, y + s * d, r))) return true } return false }
+  /** Looks for a low barrier straight ahead and a clear landing spot behind it. */
+  vault(p: P2, dx: number, dy: number, reach: number, r: number): { to: P2; top: number } | undefined {
+    const far = reach + 4.4, segs = new Set<Seg>(), discs = new Set<Disc>()
+    for (let t = 0; t <= far + 2; t += 2) { const k = `${Math.floor((p[0] + dx * t) / CELL)},${Math.floor((p[1] + dy * t) / CELL)}`; this.segs.get(k)?.forEach((s) => segs.add(s)); this.discs.get(k)?.forEach((d) => discs.add(d)) }
+    let first = Infinity, last = 0, top = 0, wall = Infinity
+    for (const s of segs) {
+      const ex = s.b[0] - s.a[0], ey = s.b[1] - s.a[1], q = dx * ey - dy * ex; if (Math.abs(q) < 1e-6) continue
+      const ax = s.a[0] - p[0], ay = s.a[1] - p[1], t = (ax * ey - ay * ex) / q, u = (ax * dy - ay * dx) / q; if (t < 0 || t > far || u < 0 || u > 1) continue
+      if (s.vault === undefined) { if (s.top === ALWAYS) wall = Math.min(wall, t) } else { first = Math.min(first, t); last = Math.max(last, t); top = Math.max(top, s.vault) }
+    }
+    if (first > reach) return
+    for (const d of discs) { const t = (d.x - p[0]) * dx + (d.y - p[1]) * dy; if (t > 0 && t < far && Math.abs((d.x - p[0]) * dy - (d.y - p[1]) * dx) < d.r + r * 0.8) wall = Math.min(wall, t - d.r) }
+    for (let t = first + r + 0.2; t <= first + 4.2 && t + r < wall; t += 0.2) { const q: P2 = [p[0] + dx * t, p[1] + dy * t]; if (this.keepOut.some((k) => inPolygon(q[0], q[1], k))) continue; if (this.clear(q[0], q[1], r) && this.roomy(q, r)) return { to: q, top } }
+    return
   }
   /** Moves a circle of radius r from `from` by (dx, dy), sliding along obstacles. Sub-steps keep it from tunnelling through walls. */
   move(from: P2, dx: number, dy: number, r: number, z = 0): P2 {

@@ -52,18 +52,19 @@ export class Body {
     const hips = this.at(B.Pelvis, v()), ank = this.legs.map((l) => this.at(l.foot, v())), rotF = this.legs.map((l) => l.foot.getWorldQuaternion(new THREE.Quaternion()))
     // upper body
     if (Math.abs(this.hip) > 0.01) { this.turn(B.Spine1, Y, -this.hip * 0.55); this.turn(B.Spine2, Y, -this.hip * 0.4) }
-    const bend = 0.62 * p.crouch + 0.1 * Math.min(1.2, down) + Math.max(0, p.dip) * 1.1; if (bend > 0.002) for (const n of ['Spine1', 'Spine2']) this.turn(B[n], R, -bend * 0.5)
+    const bend = (0.62 - 0.95 * p.slide) * p.crouch + 0.1 * Math.min(1.2, down) + Math.max(0, p.dip) * 1.1; if (bend > 0.002) for (const n of ['Spine1', 'Spine2']) this.turn(B[n], R, -bend * 0.5)
     if (p.crouch > 0.01) { this.turn(B.L_UpperArm, R, bend * 0.9 + 0.38 * p.crouch); this.turn(B.R_UpperArm, R, bend * 0.9 + 0.3 * p.crouch) } // arms hang in front of a bent torso
     this.air += ((p.grounded || p.airTime < 0.05 ? 0 : 1) - this.air) * damp(p.grounded ? 16 : 11, dt)
     if (this.air > 0.01) { this.turn(B.L_UpperArm, F, -0.42 * this.air); this.turn(B.R_UpperArm, F, 0.42 * this.air) }
     // lower the hips for crouching and landing, then put the feet back with IK
-    const drop = 0.47 * p.crouch + Math.max(0, p.dip) * 0.95; if (drop > 0.001) { B.Pelvis.parent!.position.y -= drop * 100; B.Pelvis.parent!.updateMatrixWorld(true) }
-    const seated = this.w.sit, stride = sum > 0.05 && sp > 0.2 ? Math.min(1.1, (cycleLength(sp) * (1 - p.crouch * 0.3)) / (cyc / sum)) : 1
+    const drop = 0.47 * p.crouch + 0.2 * p.slide + Math.max(0, p.dip) * 0.95; if (drop > 0.001) { B.Pelvis.parent!.position.y -= drop * 100; B.Pelvis.parent!.updateMatrixWorld(true) }
+    const seated = this.w.sit, stride = sum > 0.05 && sp > 0.2 ? Math.min(1.16, (cycleLength(sp) * (1 - p.crouch * 0.3)) / (cyc / sum)) : 1
     this.legs.forEach((l, i) => {
       const t = ank[i]; t.x = hips.x + (t.x - hips.x) * stride; t.z = hips.z + (t.z - hips.z) * stride
       const gh = p.grounded && seated < 0.3 ? Math.max(-0.16, Math.min(0.2, this.ground(t.x, -t.z) - p.level)) : 0; l.lift += (gh - l.lift) * damp(18, dt); t.y += l.lift
       if (this.air > 0.01) { const up = l.side > 0 ? 0.3 : 0.17, f = l.side > 0 ? 0.2 : -0.16; t.y += (up - Math.max(0, t.y - G.position.y - 0.12) * 0.7) * this.air; t.addScaledVector(F, f * this.air) }
       if (p.crouch > 0.01) t.addScaledVector(R, -l.side * 0.05 * p.crouch).addScaledVector(F, l.side * 0.09 * p.crouch * (1 - Math.min(1, sp)))
+      if (p.slide > 0.01) { const o = l.side > 0 ? 0.74 : 0.4; this.tmp[5].set(hips.x, G.position.y + (l.side > 0 ? 0.13 : 0.1), hips.z).addScaledVector(F, o).addScaledVector(R, -l.side * 0.11); t.lerp(this.tmp[5], p.slide) }
       if (seated < 0.5) this.solve(l, t, F, rotF[i])
     })
     // keep the neck under the eyes without copying every sway of the recording
