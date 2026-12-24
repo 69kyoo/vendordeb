@@ -1,0 +1,31 @@
+import type { P2 } from './sim/types'
+/** Photo facades: A = left end of the wall seen from the street, B = right end (map metres, from OSM footprints). */
+export interface FacadeDef { id: number; tex: string; a?: P2; b?: P2; /** repeat width in metres */ rep?: number; /** repeat height */ th?: number; base?: string; flip?: boolean; mirror?: boolean; u?: P2 }
+export const FACADES: FacadeDef[] = [
+  { id: 304275917, tex: 'arcade', rep: 9.8 },
+  { id: 312561587, tex: 'peach', a: [28.2, 31.6], b: [31.3, 19.6] },
+  { id: 312561587, tex: 'cream', a: [31.3, 19.6], b: [34.3, 10.2] },
+  { id: 380776570, tex: 'yellow', a: [34.3, 10.2], b: [41.2, -16.6] },
+  { id: 312561588, tex: 'grey', a: [41.2, -16.6], b: [48, -37.2] },
+  { id: 4191898, tex: 'green', a: [48, -37.2], b: [55.6, -63.5] },
+  { id: 244469677, tex: 'brown', rep: 7.2, th: 13, base: 'gShop' },
+  { id: 3305555, tex: 'piac18w', a: [54, -146], b: [68, -187] },
+  { id: 3305555, tex: 'piac18n', rep: 4.9 },
+  { id: 3305554, tex: 'piac20w', a: [70, -204], b: [77.8, -229.9] },
+  { id: 3305554, tex: 'piac20c', a: [77.8, -229.9], b: [84.2, -251.1] },
+  { id: 3305554, tex: 'piac20w', a: [84.2, -251.1], b: [92, -277] },
+  { id: 4194111, tex: 'bank', a: [95, -297], b: [110, -342] },
+  { id: 312722617, tex: 'pink', a: [2.2, -175], b: [-1.9, -161] },
+  { id: 312722617, tex: 'subE', a: [-1.9, -161], b: [-5, -150] },
+  { id: 312722617, tex: 'subN', a: [-5, -150], b: [-36, -160] },
+  { id: 312722626, tex: 's2n', a: [22, -235], b: [17, -220] },
+  { id: 312722615, tex: 's1c', a: [14.74, -211.63], b: [13.38, -207.34] },
+  { id: 312722615, tex: 's1e', a: [13.38, -207.34], b: [9.86, -196.26] },
+  { id: 312176642, tex: 'patika', a: [39, -286], b: [32, -268] },
+  { id: 312561580, tex: 'white', rep: 20 },
+  { id: 4194112, tex: 'bika', a: [-8, -139], b: [-39, -77] },
+  { id: 312561591, tex: 'hatvan', rep: 23 },
+  { id: 487010953, tex: 'hatvan', rep: 23 },
+  { id: 312556662, tex: 'kalvin17s', a: [-85, 102], b: [-70, 102] },
+  { id: 312556662, tex: 'kalvin17e', a: [-70, 102], b: [-70, 139], mirror: true },
+]

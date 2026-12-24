@@ -1,0 +1,19 @@
+/** Development only: jumps straight to a view, `/?view=x,y,targetX,targetY,pitch`. Not part of the production bundle. */
+export function devView(s: any) {
+  const v = new URLSearchParams(location.search).get('view')?.split(',').map(Number)
+  s.go = (x: number, y: number, tx: number, ty: number, p = 0.05) => s.player.place([x, y], Math.atan2(-(tx - x), ty - y), p)
+  if (!v) return false
+  s.go(...(v as [number, number, number, number, number])); document.documentElement.classList.add('bare'); return true
+}
+
+/** Renders the landing background with an evening sun and stores it in public/preview (dev server only). */
+export async function capture(s: any, sunVec: any, o: { p: number[]; t: number[]; fov: number; az: number; el: number; exp: number; w?: number; h?: number; sky?: number }) {
+  const w = o.w ?? 2560, h = o.h ?? 1440, r = s.renderer, c = s.camera, D = Math.PI / 180
+  cancelAnimationFrame(s.raf); sunVec.set(Math.cos(o.el * D) * Math.sin(o.az * D), Math.sin(o.el * D), -Math.cos(o.el * D) * Math.cos(o.az * D))
+  r.setPixelRatio(1); r.setSize(w, h, false); s.composer.setPixelRatio(1); s.composer.setSize(w, h); c.aspect = w / h; c.fov = o.fov; c.updateProjectionMatrix()
+  c.position.set(o.p[0], o.p[2], -o.p[1]); c.lookAt(o.t[0], o.t[2], -o.t[1]); c.updateMatrixWorld()
+  s.sun.color.set('#ffb775'); s.sun.intensity = 4.2; s.scene.environmentIntensity = 0.62; r.toneMappingExposure = o.exp; s.scene.fog.color.set('#c9a78c'); s.scene.fog.density = 0.0016
+  s.scene.traverse((m: any) => { const u = m.material?.uniforms; if (u?.gain) { u.gain.value = o.sky ?? 0.75; u.sat.value = 0.7; u.hc.value.set('#f0b98c'); u.haze.value = 0.9 } })
+  s.veg.last.set(1e9, 0, 0); s.veg.update(c.position); s.updateShadow(c.position); s.birds.update(12); r.info.reset(); s.composer.render(0.016)
+  const blob: Blob = await new Promise((q) => r.domElement.toBlob(q, 'image/jpeg', 0.86)); await fetch('/__capture', { method: 'POST', body: blob }); return blob.size
+}
