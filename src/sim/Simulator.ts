@@ -7,10 +7,12 @@ import { SHOTS } from '../data-audio'
 import { Ambience } from './audio'
 import { Arrival, ARRIVAL, Vigil } from './cinema'
 import { Body } from './body'
+import { BOUNDS } from './bounds'
 import { addSolids, CollisionWorld } from './collision'
 import { inPolygon, segDist, smoothLine } from './geo'
 import { Game, landmarks, loadProgress, type GameEvent, type GameView, type Landmark } from './game'
 import { Gates } from './gates'
+import { Gps, Navigator } from './gps'
 import { Interactions } from './interact'
 import { GroundMask } from './mask'
 import { createMaterials, shared } from './materials'
@@ -64,10 +66,16 @@ export class Simulator {
   }
   leaveRun() { this.player.frozen = false; this.game.leave() }
   /** What the radar and the on-screen marker need, read once per frame. */
-  view() { const P = this.player; return { x: P.pos[0], y: P.pos[1], yaw: P.yaw, speed: P.speed, time: this.game.time, target: this.game.target(P.pos) } }
+  view() { const P = this.player; return { x: P.pos[0], y: P.pos[1], yaw: P.yaw, speed: P.speed, time: this.game.time, target: this.game.target(P.pos), waypoint: this.game.waypoint, way: this.nav.line, left: this.nav.left } }
   /** Screen position of a map point, 0..1. */
   project(x: number, y: number, h: number) { const v = this.pv.set(x, h, -y).project(this.camera); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 } }
   private pv = new THREE.Vector3(); get map() { return this.city } get places(): Landmark[] { return this.game.places }
+  private gps!: Gps; private nav!: Navigator
+  /** Marks a point of the map and plans the walk there; without arguments it removes the mark. */
+  mark(x?: number, y?: number, name = '') {
+    if (x === undefined || y === undefined) this.game.mark(); else { const l = this.gps.route(this.player.pos, [x, y]), [ex, ey] = l[l.length - 1]; this.game.mark({ x, y, name: name || this.placeName(x, y), ex, ey }) } this.guide()
+  }
+  private guide() { const w = this.game.waypoint, busy = this.game.mode === 'count' || this.game.mode === 'run'; this.nav.update(this.player.pos, w && !busy ? [w.x, w.y] : undefined) }
   private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.moved() }
   /** After a jump to another part of the map. */
   moved() { this.veg.update(this.camera.position); this.town.update(this.camera.position); this.redraw(); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
@@ -111,11 +119,11 @@ export class Simulator {
     this.birds = new Birds(); this.scene.add(this.birds.group)
     await next('A sétáló alakja'); this.body = await Body.load(mgr, this.ground); this.scene.add(this.body.group)
     // collision
-    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)); W.addFootprint(b.p, b.holes) } W.addPolygon(c.church); W.addFootprint(c.church); fountain.walls.forEach((w) => W.addPolygon(w.p, w.top)); fountain.lines.forEach(({ l, top }) => l.slice(1).forEach((q, i) => W.addSegment(l[i], q, top))); addSolids(W, town.solids); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
+    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.base ?? b.p); b.holes?.forEach((h) => W.addPolygon(h)); W.addFootprint(b.base ?? b.p, b.holes) } W.addPolygon(c.church); W.addFootprint(c.church); fountain.walls.forEach((w) => W.addPolygon(w.p, w.top)); fountain.lines.forEach(({ l, top }) => l.slice(1).forEach((q, i) => W.addSegment(l[i], q, top))); addSolids(W, town.solids); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
     for (const [set, h] of [[c.fences, 1.4], [c.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
     for (const [x, y, a] of c.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], w = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; W.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + w[0] * o, y + u[1] * k + w[1] * o] as P2), 0.47) }
     for (const s of this.veg.trunks) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
-    W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
+    W.bounds = { ...BOUNDS }; this.nav = new Navigator((this.gps = new Gps(c)))
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.demo || this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.demo || this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.demo || this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on && !this.demo) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { if (this.demo) return; this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
     this.trainer = new Trainer({ player: this.player, game: this.game, world: W, ground: this.ground, scene: this.scene, church: c.church, stage: this })
@@ -149,7 +157,7 @@ export class Simulator {
   /** Back to the menu: the city stays loaded and silent, the game plays itself in the background, and the next visit starts afresh. */
   rest() {
     this.resting = true; cancelAnimationFrame(this.raf); this.raf = 0; this.player.enabled = false; this.audio.hidden(true); const I = this.intro; this.intro = undefined; I?.done()
-    if (this.walk) { this.game.walked(this.walk); this.walk = 0 } this.game.leave(); this.trainer.clear(); this.home(); this.walked = 0; this.setDrag(false); this.showcase()
+    if (this.walk) { this.game.walked(this.walk); this.walk = 0 } this.game.leave(); this.game.waypoint = undefined; this.trainer.clear(); this.home(); this.guide(); this.walked = 0; this.setDrag(false); this.showcase()
   }
   /** The live picture behind the menu, at blue hour. With reduced motion it is a still view of the square. */
   showcase() {
@@ -192,7 +200,7 @@ export class Simulator {
   private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.draw(dt) }
   private draw(dt: number) { this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
   private tick(dt: number) {
-    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
+    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.guide(); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
     const D = this.demo; this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time)
     if (this.body) { this.body.update(P, dt); this.body.group.visible = T.state.body; this.body.face(Boolean(D || this.intro) || T.state.view !== 'first'); this.me.follow(this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt); else T.view(this.camera, dt)
     const fov = this.intro ? this.intro.fly.fov : D ? D.fov : this.wide + P.kick + T.state.fov; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
@@ -220,7 +228,7 @@ export class Simulator {
     const s = this.sun, half = PROFILE[this.settings.quality].half, f = new THREE.Vector3(); this.camera.getWorldDirection(f); s.target.position.set(p.x + f.x * half * 0.25, 0, p.z + f.z * half * 0.25)
     s.position.copy(s.target.position).addScaledVector(SUN, 320); s.updateMatrixWorld(); s.target.updateMatrixWorld(); s.shadow.needsUpdate = true
   }
-  private placeName(x: number, y: number) {
+  placeName(x: number, y: number) {
     for (const [n, r] of this.city.squares) if (inPolygon(x, y, r[0])) return n
     let best = 16, name = ''; for (const [n, l] of this.city.streets) for (let i = 0; i + 1 < l.length; i++) { const d = segDist(x, y, l[i], l[i + 1])[0]; if (d < best) { best = d; name = n } } return name
   }

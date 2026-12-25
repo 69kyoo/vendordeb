@@ -5,7 +5,7 @@ import { Icon, Logo } from '../ui/Logo'
 import { Options } from '../ui/Options'
 import { Routes } from '../ui/Routes'
 import { sfx } from '../ui/sfx'
-const PLACES = 12
+const PLACES = 16
 type Open = '' | 'routes' | 'options'
 /** Main menu. Behind it the loaded game plays itself; where it is not loaded yet (phones, a failed start) a picture rendered by the game stands in. */
 export function Landing({ alive, leaving, settings, onChange, onPlay, onCredits }: { alive: boolean; leaving: boolean; settings: Settings; onChange(s: Settings): void; onPlay(route?: string): void; onCredits(): void }) {

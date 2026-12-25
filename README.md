@@ -27,7 +27,7 @@ npm test
 | Space | jump, or vault a hedge, flower bed or fence in front of you |
 | Left Ctrl or C | crouch, or slide when sprinting |
 | E | sit down, read about a monument |
-| M | map (pauses the game): wheel zooms, dragging moves it |
+| M | map (pauses the game) |
 | T | restart the timed run |
 | Esc | pause menu |
 | H | show or hide the controls |
@@ -36,6 +36,10 @@ npm test
 | F4 | trainer |
 
 The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed and see a still picture until then.
+
+### Map and radar
+
+On the map, the wheel or + and - zooms, dragging or the arrow keys move it. A click or Enter sets a waypoint, clicking it again or Delete removes it. The game then shows the shortest walking route on the map and on the radar, with the remaining distance; the waypoint disappears when you arrive. The list beside the map filters the kinds of places. Z changes the radar's range.
 
 The menu's background is the game itself at blue hour: the player's figure stands on the start line before the floodlit Nagytemplom, and one endless camera take (`RING` in `src/sim/cinema.ts`) circles behind it without a cut. Play continues from that very picture: the title flies past the camera, day breaks (`daybreak` in `src/sim/sky.ts`) while the camera climbs over the Nagytemplom, dives between its towers, crosses the square and ends in the player's own eyes. Any key skips the flight. With reduced motion the menu shows a still view and Play cuts straight to the square.
 

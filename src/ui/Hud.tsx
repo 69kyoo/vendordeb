@@ -3,7 +3,7 @@ import { keyName } from '../settings'
 import type { Simulator } from '../sim/Simulator'
 import { clock, type GameEvent, type GameView } from '../sim/game'
 import type { Card, Gait, Keys, Prompt, Status } from '../sim/types'
-import { Radar } from './Radar'
+import { Radar, REACH } from './Radar'
 import { MEDAL } from './Routes'
 import { useTrainer } from './Trainer'
 const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás', fly: 'Repülés' }
@@ -18,7 +18,8 @@ export function Guide({ keys: k, drag }: { keys: Keys; drag: boolean }) {
       <div><dt><K c={k.crouch} /></dt><dd>guggolás, sprintből csúszás</dd></div>
       <div><dt><K c={k.run} /></dt><dd>séta vagy futás</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>nézetváltás</dd></div>
-      <div><dt><kbd>M</kbd></dt><dd>térkép</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd>térkép, kattintásra útpont</dd></div>
+      <div><dt><K c="KeyZ" /></dt><dd>radar mérete</dd></div>
       <div><dt><kbd>F4</kbd></dt><dd>trainer</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>{drag ? 'szünet (nézelődés lenyomott gombbal)' : 'szünet'}</dd></div>
     </dl>
@@ -32,7 +33,7 @@ function Marker({ sim, game }: { sim: RefObject<Simulator | null>; game: GameVie
       raf = requestAnimationFrame(loop); const s = sim.current, e = el.current; if (!s?.map || !e) return; const v = s.view(), t = v.target; e.hidden = !t; if (!t) return
       const d = Math.hypot(t.x - v.x, t.y - v.y), p = s.project(t.x, t.y, t.name ? 4 : 5.4); let x = p.x - 0.5, y = p.y - 0.5; if (p.behind) { x = -x; y = Math.abs(y) + 0.5 }
       const k = Math.max(Math.abs(x) / 0.44, Math.abs(y) / 0.36, 1), off = p.behind || k > 1; if (off) { x /= k; y /= k } else y = Math.max(-0.36, y)
-      e.style.transform = `translate(${((x + 0.5) * innerWidth).toFixed(1)}px, ${((y + 0.5) * innerHeight).toFixed(1)}px)`; e.dataset.off = String(off); e.style.opacity = String(t.name ? Math.min(1, Math.max(0, (d - 8) / 10)) : 1); const m = `${Math.round(d)} m`; if (out.current!.textContent !== m) out.current!.textContent = m
+      e.style.transform = `translate(${((x + 0.5) * innerWidth).toFixed(1)}px, ${((y + 0.5) * innerHeight).toFixed(1)}px)`; e.dataset.off = String(off); e.style.opacity = String(t.name ? Math.min(1, Math.max(0, (d - 8) / 10)) : 1); e.dataset.own = String(Boolean(v.waypoint) && t === v.waypoint); const m = `${Math.round(t === v.waypoint ? Math.max(d, v.left) : d)} m`; if (out.current!.textContent !== m) out.current!.textContent = m
     }
     raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf)
   }, [sim, game])
@@ -47,13 +48,13 @@ const sign = (d: number) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2).repl
 
 interface Props { sim: RefObject<Simulator | null>; game: GameView; banner: { id: number; e: GameEvent } | null; onMap(): void; onAgain(): void; onLeave(): void; credit: string; place: string; status: Status; prompt: Prompt | null; card: Card | null; edge: boolean; fps: number; dim: boolean; drag: boolean; keys: Keys; onCard(c: null): void }
 export function Hud({ sim, game, banner, onMap, onAgain, onLeave, credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
-  const [guide, setGuide] = useState(true), [stats, setStats] = useState(false), [gait, setGait] = useState(''), [press, setPress] = useState(0), last = useRef<Prompt | null>(null), shut = useRef<Card | null>(null)
+  const [guide, setGuide] = useState(true), [stats, setStats] = useState(false), [gait, setGait] = useState(''), [press, setPress] = useState(0), [reach, setReach] = useState(0), last = useRef<Prompt | null>(null), shut = useRef<Card | null>(null)
   if (prompt) last.current = prompt; if (card) shut.current = card
   const p = prompt ?? last.current, c = card ?? shut.current, racing = game.mode === 'count' || game.mode === 'run', R = game.result, cheats = useTrainer(sim)?.state
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.repeat || dim) return; const free = (code: string) => e.code === code && !Object.values(keys).includes(code)
-      if (free('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (free('KeyM')) onMap(); if (e.code === keys.interact) setPress((n) => n + 1)
+      if (free('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (free('KeyM')) onMap(); if (free('KeyZ')) setReach((n) => (n + 1) % REACH.length); if (e.code === keys.interact) setPress((n) => n + 1)
       if (game.mode !== 'free' && free('KeyT')) onAgain(); if (game.mode === 'done' && e.code === 'Enter') onLeave()
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
@@ -68,7 +69,7 @@ export function Hud({ sim, game, banner, onMap, onAgain, onLeave, credit, place,
     <div className="hud" data-dim={dim} data-off={cheats?.hud === false}>
       <Marker sim={sim} game={game} />
       <div className="corner">
-        <div className="chart"><Radar sim={sim} game={game} />
+        <div className="chart" data-reach={REACH[reach]}><Radar sim={sim} game={game} zoom={REACH[reach]} />
           <div className="breath" data-tired={s.tired} role="meter" aria-label="Állóképesség" aria-valuenow={Math.round(s.stamina * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${s.stamina})` }} /></div></div>
         <div className="status">
           {place && <p className="where" key={place}>{place}</p>}
@@ -79,6 +80,7 @@ export function Hud({ sim, game, banner, onMap, onAgain, onLeave, credit, place,
       {game.mode === 'count' && <p className="count" key={game.count}>{game.count}</p>}
       {e?.type === 'go' && game.mode === 'run' && <p className="count go" key={banner!.id}>Rajt!</p>}
       {e?.type === 'found' && <div className="banner" key={banner!.id} role="status"><p>Felfedezted</p><h2>{e.name}</h2><span>{e.n} / {e.of} hely</span></div>}
+      {e?.type === 'arrive' && <div className="banner" key={banner!.id} role="status"><p>Megérkeztél</p>{e.name && <h2>{e.name}</h2>}</div>}
       {game.mode === 'done' && R && <div className="result" role="status">
         <h2>{R.record ? 'Új rekord' : 'Beértél'}</h2><p className="time">{clock(R.time)}</p>
         {R.practice ? <p className="best">Trainerrel futottál, ez az idő nem számít.</p> : <p className="best"><i className="medal" data-m={R.medal} />{R.medal ? `${MEDAL[R.medal]}érem` : 'Most nincs érem'}{R.previous !== undefined && <span data-ahead={R.time < R.previous}>{sign(R.time - R.previous)}</span>}</p>}

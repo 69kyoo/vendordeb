@@ -1,3 +1,4 @@
+import { BOUNDS } from '../src/sim/bounds'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -14,7 +15,7 @@ const city = JSON.parse(readFileSync('public/data/city.json', 'utf8')) as CityDa
 beforeAll(async () => {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
   const b = readFileSync('public/data/map.vdm'), { head } = await openMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer); addSolids(W, head.solids)
-  for (const h of city.buildings) { W.addPolygon(h.p); W.addFootprint(h.p, h.holes) } W.addPolygon(city.church); W.addFootprint(city.church); city.beds.forEach((q) => W.addBarrier(q, 0.8, true)); W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
+  for (const h of city.buildings) { W.addPolygon(h.p); W.addFootprint(h.p, h.holes) } W.addPolygon(city.church); W.addFootprint(city.church); city.beds.forEach((q) => W.addBarrier(q, 0.8, true)); W.bounds = { ...BOUNDS }
   for (const [set, h] of [[city.fences, 1.4], [city.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
 }, 20000)
 const camera = () => new THREE.PerspectiveCamera(50, 16 / 9), S = cleanSettings({} as any)

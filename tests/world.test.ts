@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { BOUNDS } from '../src/sim/bounds'
 import { describe, expect, it } from 'vitest'
 import { addSolids, CollisionWorld } from '../src/sim/collision'
 import { inPolygon, segDist, smoothLine, toLatLon, toLocal } from '../src/sim/geo'
@@ -20,7 +21,7 @@ describe('collision', () => {
   it('slides along walls', () => { const w = new CollisionWorld(); w.addPolygon(box); const p = w.move([2, -0.5], 3, 1, 0.36); expect(p[0]).toBeGreaterThan(4); expect(p[1]).toBeLessThan(-0.3) })
   it('goes round lamp posts', () => { const w = new CollisionWorld(); w.addDisc(0, 0, 0.3); const p = w.move([-2, 0.1], 4, 0, 0.36); expect(Math.hypot(...p)).toBeGreaterThanOrEqual(0.65) })
   it('never lets a random walker into a real building or the church', () => {
-    const w = new CollisionWorld(); for (const b of city.buildings) { w.addPolygon(b.p); b.holes?.forEach((h) => w.addPolygon(h)) } w.addPolygon(city.church); w.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
+    const w = new CollisionWorld(); for (const b of city.buildings) { w.addPolygon(b.p); b.holes?.forEach((h) => w.addPolygon(h)) } w.addPolygon(city.church); w.bounds = { ...BOUNDS }
     const solid = [...city.buildings.map((b) => [b.p, ...(b.holes ?? [])]), [city.church]]; let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647
     for (let k = 0; k < 24; k++) { let p = START, a = r() * 6.28; for (let i = 0; i < 2500; i++) { if (i % 90 === 0) a = r() * 6.28; p = w.move(p, Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.36) } const inB = solid.find((q) => inPolygon(p[0], p[1], q[0]) && !q.slice(1).some((h) => inPolygon(p[0], p[1], h))); expect(inB, `walker ${k} at ${p}`).toBeUndefined() }
   })

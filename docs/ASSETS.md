@@ -62,6 +62,57 @@ These were used for remodelling the two fountains and their surroundings (`blend
 | [Hatvan utca 1, Múzeum utca 2, Debrecen 0263 (27940899231).jpg](https://commons.wikimedia.org/wiki/File:Hatvan_utca_1,_M%C3%BAzeum_utca_2,_Debrecen_0263_(27940899231).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Hatvan utca 1, tower and corner |
 | [Hatvan utca 1, Múzeum utca 2, Debrecen - panoramio.jpg](https://commons.wikimedia.org/wiki/File:Hatvan_utca_1,_M%C3%BAzeum_utca_2,_Debrecen_-_panoramio.jpg) | Gyula Péter | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Hatvan utca 1, tower and corner |
 
+### Shopping centres, Kálvin tér, Hal köz and the shops
+
+Looked at for shapes, colours and window rhythm of the places in section 8. None is shipped or used as a texture.
+
+| Photograph | Author | Licence | Shows |
+| --- | --- | --- | --- |
+| [Debrecen, Fórum bevásárló központ - panoramio.jpg](https://commons.wikimedia.org/wiki/File:Debrecen,_F%C3%B3rum_bev%C3%A1s%C3%A1rl%C3%B3_k%C3%B6zpont_-_panoramio.jpg) | Takács Tibor | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Fórum: walls, towers, portals, parking decks |
+| [Forum Bevásárlóközpont, 2010-09-04 Debrecen - panoramio (8).jpg](https://commons.wikimedia.org/wiki/File:Forum_Bev%C3%A1s%C3%A1rl%C3%B3k%C3%B6zpont,_2010-09-04_Debrecen_-_panoramio_(8).jpg) | Mister No | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Fórum: walls, towers, portals, parking decks |
+| [Forum Debrecen.JPG](https://commons.wikimedia.org/wiki/File:Forum_Debrecen.JPG) | PePM at Hungarian Wikipedia | Public domain | Fórum: walls, towers, portals, parking decks |
+| [Forum shopping center, interior, Debrecen 0339 (27428210804).jpg](https://commons.wikimedia.org/wiki/File:Forum_shopping_center,_interior,_Debrecen_0339_(27428210804).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Fórum, interior; looked at only |
+| [Forum shopping center, interior, escalator, Debrecen 0338 (27939689892).jpg](https://commons.wikimedia.org/wiki/File:Forum_shopping_center,_interior,_escalator,_Debrecen_0338_(27939689892).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Fórum, interior; looked at only |
+| [Fórum bevásárlóközpont, Debrecen 0332 (27428203944).jpg](https://commons.wikimedia.org/wiki/File:F%C3%B3rum_bev%C3%A1s%C3%A1rl%C3%B3k%C3%B6zpont,_Debrecen_0332_(27428203944).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Fórum: walls, towers, portals, parking decks |
+| [Csapó Straße 30, Blumenbeet, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Csap%C3%B3_Stra%C3%9Fe_30,_Blumenbeet,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Fórum: walls, towers, portals, parking decks |
+| [Burgundia Straße 1, 3 und 5, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Burgundia_Stra%C3%9Fe_1,_3_und_5,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Fórum: walls, towers, portals, parking decks |
+| [Vár Straße 3, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:V%C3%A1r_Stra%C3%9Fe_3,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Nagypiac market hall |
+| [Vár Straße 3, NW, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:V%C3%A1r_Stra%C3%9Fe_3,_NW,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Nagypiac market hall |
+| [Péterfia Straße 18, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:P%C3%A9terfia_Stra%C3%9Fe_18,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Debrecen Plaza, street front |
+| [Tram in Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Tram_in_Debrecen.jpg) | Pudelek (Marcin Szala) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Debrecen Plaza, street front |
+| [Hotel Centrum, 2014 Debrecen - panoramio (6).jpg](https://commons.wikimedia.org/wiki/File:Hotel_Centrum,_2014_Debrecen_-_panoramio_(6).jpg) | Andrei Dan Suciu | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Kálvin tér courtyard |
+| [Blumenbeet, Kálvinplatz, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Blumenbeet,_K%C3%A1lvinplatz,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (143457104362881, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M17S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(143457104362881,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M17S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (4022771701095027, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M20S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(4022771701095027,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M20S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (368625191236626, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M23S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(368625191236626,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M23S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (474731223810868, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M22S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(474731223810868,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M22S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (385305589311539, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M24S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(385305589311539,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M24S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (837973783786188, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M28S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(837973783786188,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M28S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (332493044874374, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M32S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(332493044874374,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M32S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (141298001254508, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M33S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(141298001254508,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M33S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (811208126200974, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M26S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(811208126200974,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M26S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (514517849677190, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M34S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(514517849677190,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M34S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (565315491125297, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M36S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(565315491125297,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M36S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (1143123909490138, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M38S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(1143123909490138,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M38S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Mapillary (147653167373050, 6zpr8o7931caqflwdwvqyh) (zsolt) 2017-12-02 12H20M40S000.jpg](https://commons.wikimedia.org/wiki/File:Mapillary_(147653167373050,_6zpr8o7931caqflwdwvqyh)_(zsolt)_2017-12-02_12H20M40S000.jpg) | zsolt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | Kálvin tér and its courtyard, new town hall, music school |
+| [Simonffy Straße 1, Ecke, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Stra%C3%9Fe_1,_Ecke,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Simonffy utca corner houses |
+| [Simonffy Straße 1, SO, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Stra%C3%9Fe_1,_SO,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Simonffy utca corner houses |
+| [Simonffy Straße 2, Ecke, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Stra%C3%9Fe_2,_Ecke,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Simonffy utca corner houses |
+| [Simonffy Straße 2, NO, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Stra%C3%9Fe_2,_NO,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Simonffy utca corner houses |
+| [Villamosmegálló, Simonffy utca 1 és 2, Debrecen 0458 (28246636201).jpg](https://commons.wikimedia.org/wiki/File:Villamosmeg%C3%A1ll%C3%B3,_Simonffy_utca_1_%C3%A9s_2,_Debrecen_0458_(28246636201).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Simonffy utca corner houses |
+| [Simonffy Street and Piac Street corner, Debrecen, Hungary - panoramio - Gyula Péter.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Street_and_Piac_Street_corner,_Debrecen,_Hungary_-_panoramio_-_Gyula_P%C3%A9ter.jpg) | Gyula Péter | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Simonffy utca corner houses |
+| [Simonffy Straße 1, Balkone, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Simonffy_Stra%C3%9Fe_1,_Balkone,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Simonffy utca corner houses |
+| [Csapó Straße, Fußgängerzone, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Csap%C3%B3_Stra%C3%9Fe,_Fu%C3%9Fg%C3%A4ngerzone,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Csapó utca, shelters and shop fronts |
+| [Csapó Straße 29-35, Ecke, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Csap%C3%B3_Stra%C3%9Fe_29-35,_Ecke,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Csapó utca, shelters and shop fronts |
+| [Csapó utca 29-35, Debrecen 0334 (27761573930).jpg](https://commons.wikimedia.org/wiki/File:Csap%C3%B3_utca_29-35,_Debrecen_0334_(27761573930).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Csapó utca, shelters and shop fronts |
+| [Dósa Nádor Platz von Csapó Straße, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:D%C3%B3sa_N%C3%A1dor_Platz_von_Csap%C3%B3_Stra%C3%9Fe,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | Csapó utca, shelters and shop fronts |
+| [Dósa Nádor tér, Csapó utca felől, Debrecen 0327 (27428196614).jpg](https://commons.wikimedia.org/wiki/File:D%C3%B3sa_N%C3%A1dor_t%C3%A9r,_Csap%C3%B3_utca_fel%C5%91l,_Debrecen_0327_(27428196614).jpg) | János Korom Dr. | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | Csapó utca, shelters and shop fronts |
+| [Dósa Nádor Platz 10, Fassade, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:D%C3%B3sa_N%C3%A1dor_Platz_10,_Fassade,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | looked at only, the house is not remodelled |
+| [Piac Straße 23, SO, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Piac_Stra%C3%9Fe_23,_SO,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | shop fronts in Piac utca and Széchenyi utca |
+| [Piac Straße 29, SO, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Piac_Stra%C3%9Fe_29,_SO,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | shop fronts in Piac utca and Széchenyi utca |
+| [Széchenyi Straße 1, N, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Stra%C3%9Fe_1,_N,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | shop fronts in Piac utca and Széchenyi utca |
+| [Széchenyi Straße 1, Ostfassade, 2022 Debrecen.jpg](https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Stra%C3%9Fe_1,_Ostfassade,_2022_Debrecen.jpg) | Globetrotter19 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | shop fronts in Piac utca and Széchenyi utca |
+
 Further Commons photographs were used for measuring the church and the tram. None of them is shipped.
 
 ## 3. Generic materials, sky
@@ -136,7 +187,7 @@ three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures ar
 | Great Church | Custom model. Plan real; heights and details measured from photographs, a few decimetres of error is likely. Clock dials are fixed at 14:50. The sides, transepts and roof follow a photograph of the west side; the east side mirrors it. Floodlighting is a calculated approximation |
 | Glass pyramid, flagpole | Positions from OSM. Size, brick base, rods, colours and the height of the pole estimated from one photograph; the faces are glossy panels, not see-through |
 | Hotel wings, paving colours | Shapes, window rhythm and colours estimated from photographs; shop bands carry no names |
-| Building heights | 23 measured from photographs, 24 from OSM storey counts, **431 estimated** |
+| Building heights | 32 set by hand from photographs or by eye, 24 from OSM storey counts, **422 estimated** |
 | Facades | Main frontages modelled from the photographs above, dimensions estimated. **All other facades are generic and invented** |
 | Roof shapes | Estimated, except where photographs show them |
 | Kistemplom | Tower measured from photographs; the nave's side windows are assumed |
@@ -166,12 +217,32 @@ three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures ar
 
 The Google Street View screenshots supplied by the user served only to say which places were meant. Nothing was measured from them and none was used as a texture.
 
+### Shopping centres, Kálvin tér, Hal köz and the shops
+
+| Place | Verified from OpenStreetMap | After licensed photographs | Approximated |
+| --- | --- | --- | --- |
+| Fórum (135802973) | Footprint, shop names | South, east and north fronts: sign tower, round finned tower, stone wedge, glass corner, portals, parking decks | All heights and widths. No free picture shows the west side, which is plain stone with shop windows. Which shop hangs on which board is not verified |
+| Debrecen Plaza (121177949) | Footprint, shop names | Front on Péterfia utca: recessed ground floor, red columns, grey clinker with slots, stepped white blocks | Sizes; the south, west and north fronts repeat the photographed one; places of the boards |
+| Nagypiac (445512691) | Footprint | North-west front, west side with stairs | Sizes, the south-east fronts, entrance |
+| Kálvin tér: courtyard (304275917), new town hall (186465879), music school (458592664, 486975920), clinker block (486980111) | Footprints | Materials, bays and colours | Heights and widths; the north wing and the town hall entrance are placed by eye |
+| Hal köz: fountain and sculpture | Their positions | **None: no freely licensed picture was found** | The whole shape, modelled by eye; café tables, parasols and the umbrellas over Simonffy utca |
+| Houses by Hal köz (486144742, 486171960) | Footprints | None | Fronts modelled by eye |
+| Simonffy utca corner houses (312722615, 312722626) | Footprints | Ground floor, clinker, dressings, corner domes | Sizes, number of bays |
+| House with the pharmacy (312176642) | Footprint | Front | Sizes; that this footprint is the photographed house is likely, not confirmed |
+| Shop signs in the centre | Name and approximate place of every shop, café and bank mapped in OpenStreetMap | None | Sign shape, colour and lettering are our own; the wall is the nearest one facing open ground. Shops may have changed since they were mapped |
+
+The ground floors along the pedestrian part of Csapó utca are drawn as rows of shop windows, as the photographs show, but the windows themselves are generic; only shops mapped in OpenStreetMap have a name.
+
+Company names are written in plain type; no logo is copied.
+
+Google Maps and Apple Maps were opened only to see what stands where and which shops exist today. Nothing was measured, traced, downloaded or extracted from them, and none of their pictures is a texture.
+
 ## 9. Sources that were checked and rejected
 
 | Source | Reason |
 | --- | --- |
 | Google Photorealistic 3D Tiles | Needs a key and has [separate terms for the EEA](https://developers.google.com/maps/comms/eea/map-tiles); available only as an optional, untested streaming layer. Nothing is extracted from it |
-| Google Maps / Street View | Extraction is not allowed by the terms. Screenshots were used only to identify places, see section 8 |
+| Google Maps / Street View, Apple Maps | Extraction is not allowed by the terms. Looked at only to identify places, see section 8 |
 | GlobalBuildingAtlas | Non-commercial licence |
 | Lechner Knowledge Centre orthophoto 2023 | The free version is too coarse (12.5 m per pixel) |
 | Overture Maps | No building heights for this area |

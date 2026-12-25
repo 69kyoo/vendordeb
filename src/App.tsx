@@ -29,7 +29,8 @@ export function App() {
   const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false), [game, setGame] = useState<GameView>(FREE), [banner, setBanner] = useState<{ id: number; e: GameEvent } | null>(null), [map, setMap] = useState(false), [trainer, setTrainer] = useState(false), [film, setFilm] = useState(true)
   const event = useCallback((e: GameEvent | { type: 'slide' | 'vault' | 'rise' | 'dive' | 'enter' }) => {
     if (e.type === 'slide' || e.type === 'vault' || e.type === 'rise' || e.type === 'dive' || e.type === 'enter') { sfx(e.type); return }
-    const g = e as GameEvent; sfx(e.type === 'finish' && e.record ? 'record' : e.type, e.type === 'gate' ? e.n : 0); setBanner((b) => ({ id: (b?.id ?? 0) + 1, e: g }))
+    const g = e as GameEvent; if (e.type === 'mark') { sfx(e.on ? 'gate' : 'back'); return }
+    sfx(e.type === 'arrive' ? 'finish' : e.type === 'finish' && e.record ? 'record' : e.type, e.type === 'gate' ? e.n : 0); setBanner((b) => ({ id: (b?.id ?? 0) + 1, e: g }))
   }, [])
   const live = useRef(settings); live.current = settings
   useEffect(() => sfxVolume(settings.volume), [settings.volume])

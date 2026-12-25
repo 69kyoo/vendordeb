@@ -17,7 +17,7 @@ class Ground:
 def ribbon(p, k, l, w, y, off=0):
     A, B = offset(l, off - w / 2), offset(l, off + w / 2); n = len(l); ys = y if callable(y) else lambda q: y
     p.add(k, [(a[0], ys(q), -a[1]) for a, q in zip(A, l)] + [(b[0], ys(q), -b[1]) for b, q in zip(B, l)], [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)])
-def clip(l, r=430):
+def clip(l, r=640):
     out, cur = [], []
     for q in dens(l, 4):
         if math.hypot(q[0], q[1]) < r: cur.append(q)
@@ -47,7 +47,7 @@ def build(city, roofs, mats, mk):
     obj('Szegélyek és jelek', p.g.mesh('Szegélyek és jelek', mats), c='Talaj')
     p = P(); hy = lambda e: lambda q: (ROAD if G.road(*q) else 0) + e
     for l in city['tracks']:
-        for c in clip(dens(smooth(l, 8), 1), 420):
+        for c in clip(dens(smooth(l, 8), 1), 540):
             for s in (-1, 1): ribbon(p, 'groove', c, .2, hy(.003), s * .74); ribbon(p, 'rail', c, .068, hy(.011), s * .752); ribbon(p, 'rail', c, .022, hy(.009), s * .685)
     obj('Sínek', p.g.mesh('Sínek', mats), c='Talaj')
     # drain channels along the track bed and covers in the paving

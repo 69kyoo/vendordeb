@@ -30,7 +30,7 @@ Az újraépítés felülírja a `.blend` fájlt. Ha kézzel módosítod, mentsd 
 
 ## Modulok (`src/`)
 
-A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `ground`, `houses`, `monuments`, `places`, `furniture`, `tram`, `plants`.
+A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `ground`, `houses`, `monuments`, `places`, `malls`, `furniture`, `tram`, `plants`.
 
 | Fájl | Tartalom |
 | --- | --- |
@@ -39,6 +39,7 @@ A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `groun
 | `houses.py` | épületek; az Aranybika portikusza fölötti íves oromzat a bikával |
 | `monuments.py` | szobrok, a főnix alakja, üvegpiramis, pavilon, terasz |
 | `places.py` | egyenként újramodellezett helyszínek, lásd lent |
+| `malls.py` | Fórum, Debrecen Plaza, Nagypiac, Kálvin tér, Hal köz, a központ cégtáblái |
 | `furniture.py`, `tram.py`, `plants.py` | utcabútorok, villamos, növényzet |
 | `lib.py`, `mats.py`, `matlib.py` | geometriai eszközök, anyagok |
 | `scene.py`, `shots.py` | kamerák és fények, képek készítése |
@@ -63,6 +64,15 @@ A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `groun
 - a gyűrűk középpontja: `web.py`, `SPEC` (`settF`, `settB`, `settS`);
 - a Főnix-kút középpontja, a medencék sugarai és magasságai, valamint a mozgó cseppek vízsugarai mindkét kútnál: `src/sim/world/fountain.ts`. A játék ebből számolja az ütközést is. A délkeleti medence közepét mindkét oldal az OSM-körvonalból számolja.
 
+### `malls.py`
+
+- Három teljes épület (`forum`, `plaza`, `nagypiac`): a `houses.py` a saját homlokzata helyett ezeket hívja.
+- Homlokzatok a Kálvin térhez és a Hal közhöz (`kalvinB`, `rendezveny`, `varoshaza`, `zenblokk`, `kodaly`, `greybrick`, `halhaz`, `simonffy`, `halkoz`, `kigyo`).
+- Cégtáblák: minden OpenStreetMapben szereplő bolt, kávézó és bank a legközelebbi szabad falra kerül, sima betűkkel, embléma nélkül.
+- Hal köz: szökőkút, szobor, teraszok, a Simonffy utca fölötti esernyők; árnyékolók a Csapó utcán.
+
+A visszahúzott földszintek alaprajza a `city.json` `base` mezője (`tools/export_city.py`, `BASE`); a játék ezzel számolja az ütközést.
+
 ## Mi valós, mi közelítés
 
 | Elem | Forrás |
@@ -70,6 +80,8 @@ A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `groun
 | Alaprajzok, utak, sínek, szobrok, kerítések, a két medence körvonala, a padok többsége | OpenStreetMap |
 | Nagytemplom | OSM-alaprajz, fotókról leolvasott magasságok; a díszek kézzel modellezettek |
 | A tér körüli homlokzatok (Árkád Kávézó, sárga ház, szürke, barna és zöld ház, Hatvan utca 1. a toronnyal, Aranybika, Kálvin téri üzletközpont stb.) | szabad licencű fotók alapján, tengelyenként modellezve; a méretek becsültek |
+| Fórum, Pláza, Nagypiac, Kálvin tér, Simonffy utcai sarokházak | OSM-alaprajz, szabad licencű fotók; a méretek és a fotón nem látható oldalak becsültek |
+| Hal köz szökőkútja, szobra és két háza | OSM-helyük; formájuk **szemre készült**, szabad licencű fotó nem volt |
 | Többi ház | OSM-alaprajz, **általános, kitalált homlokzat** |
 | Szökőkutak | OSM-körvonal; formájuk és anyaguk szabad licencű fotók alapján, a méretek becsültek. A Főnix-kút süllyesztett közepe a talaj szintjén van, mert a játék talaja sík |
 | Nyírt sövénytömbök, kerti fal és kapu, kerti lámpák, virágládák, kávézóbútor | szemre elhelyezve, becsült méretekkel |

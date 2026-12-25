@@ -11,6 +11,7 @@ D=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8'))['elem
 LA,LO=47.5315,21.6245;KX=111320*math.cos(math.radians(LA))
 P=lambda g:((g['lon']-LO)*KX,(g['lat']-LA)*111195)
 AREA=box(-430,-480,430,480)
+NEAR=(-330,-400,420,470) # playable area, same as BOUNDS in src/sim/bounds.ts
 r2=lambda c:[round(v,2) for v in c]
 def geom(e):
     if e['type']=='way':
@@ -33,6 +34,8 @@ T=lambda e:e.get('tags',{})
 
 # ---------- buildings ----------
 HIST=Polygon([(-160,-380),(-160,300),(170,300),(170,-380)])
+# ground floor set back from the outline: metres all round, or the recesses of the two Fórum portals
+BASE={121177949:2.4,445512691:1.5,135802973:[[(334.4,92.9),(330.9,97.4),(342.8,106.6),(346.2,102.1),(347,98),(338,91)],[(295.3,284.6),(293.4,278.8),(282.6,282.8),(284.6,288.6)]]}
 # height, roof kind, roof rise, style, tint  | measured from photographs unless noted
 KEY={
  304275917:dict(h=10.4,roof='mansard',rh=5,style='key',c='#e3d28a'),
@@ -55,6 +58,15 @@ KEY={
  312556662:dict(h=15.4,roof='hip',rh=4.5,style='key',c='#ddd09a'),
  4197773:dict(h=15.5,roof='hip',rh=5.5,style='classic',c='#efe3b4'),
  312556660:dict(h=14,roof='hip',rh=5,style='classic',c='#eadfae'),
+ 135802973:dict(h=12.6,roof='flat',rh=1,style='key',c='#dcd6c8'),   # Fórum: lower part, the towers stand on it (blender/src/malls.py)
+ 186465879:dict(h=14.5,roof='hip',rh=4,style='key',c='#a8523a'),   # Új városháza
+ 458592664:dict(h=15.5,roof='flat',rh=.5,style='key',c='#d9c083'),
+ 486975920:dict(h=15,roof='hip',rh=4,style='key',c='#c79a55'),
+ 486980111:dict(h=17,roof='flat',rh=.6,style='key',c='#8a7c70'),
+ 486144742:dict(h=9.4,roof='hip',rh=3.6,style='key',c='#c3c1bd'),
+ 121177949:dict(h=15.4,roof='flat',rh=1,style='key',c='#d9dad8'),   # Debrecen Plaza
+ 445512691:dict(h=21,roof='flat',rh=1,style='key',c='#c9683a'),     # Nagypiac
+ 486171960:dict(h=14.6,roof='flat',rh=1,style='key',c='#e4dfd0'),   # Halköz üzletház
 }
 def hipRoof(poly,kind,rh,h,steps):
     """Roof surface as triangles; height is a function of the distance from the eaves (mitred insets follow the straight skeleton)."""
@@ -111,6 +123,7 @@ def emit(i,p,t,k=None):
     stat[src]=stat.get(src,0)+1
     b=dict(id=i,p=ring(p),src=src,**o)
     if p.interiors:b['holes']=pj(p)[1:]
+    if i in BASE:b['base']=ring(p.buffer(-BASE[i],join_style='mitre') if type(BASE[i]) in(int,float) else p.difference(unary_union([Polygon(q) for q in BASE[i]])))
     if t.get('name'):b['name']=t['name']
     if o['roof']!='flat':
         tr=hipRoof(p.buffer(.45,join_style='mitre',mitre_limit=2.5),o['roof'],o['rh'],o['h'],6 if far<200 else 3)
@@ -184,7 +197,9 @@ add('bed',unary_union([bed,mbeds]).difference(road).difference(corr))
 add('platform',plat)
 add('tram',corr.difference(road))
 add('road',road)
-add('square',sq.difference(park.difference(square)))
+# Hal köz: the paved, wet middle of the little park round the fountain
+HALK=Polygon([(-108+s*6.2*.937-t*7.7*.349,-241+s*6.2*.349+t*7.7*.937) for s,t in((-1,-1),(1,-1),(1,1),(-1,1))])
+add('square',unary_union([sq.difference(park.difference(square)),HALK]))
 add('lane',serv.difference(park.buffer(-3)))
 add('cycle',cyc.difference(sq))
 add('foot',unary_union([foot,ped]))
@@ -194,7 +209,7 @@ add('walk',walk)
 add('yard',AR)
 regions={n:[pj(q) for q in parts(g)] for n,g in REG}
 rd=dict(REG)['road'];curbs=[]
-near=box(-330,-400,330,330)
+near=box(*NEAR)
 for q in parts(rd):
     for rg in [q.exterior,*q.interiors]:
         l=LineString(rg.coords).intersection(near)
@@ -276,7 +291,7 @@ for q in parts(W2)[:3]:
     ex=q.exterior;n=int(ex.length/21)
     for i in range(n):
         p=ex.interpolate((i+.3)*21)
-        if not(-330<p.y<300) or any((p.x-m[0])**2+(p.y-m[1])**2<260 for m in lc) or B6.contains(p) or rd.contains(p):continue
+        if not(-330<p.y<455) or any((p.x-m[0])**2+(p.y-m[1])**2<260 for m in lc) or B6.contains(p) or rd.contains(p):continue
         lc.append([round(p.x,2),round(p.y,2),0,'rhythm'])
 for m in lc:
     p=Point(m[0],m[1]);s=TR.interpolate(TR.project(p));m[2]=round(math.atan2(s.y-p.y,s.x-p.x),2)
@@ -305,11 +320,28 @@ def info(e):
     t=T(e);x,y=P(e) if e['type']=='node' else geom(e).representative_point().coords[0]
     return [round(x,2),round(y,2),t['name'],t.get('memorial') or t.get('artwork_type') or t.get('historic') or 'artwork',t.get('artist_name',''),t.get('start_date',''),t.get('inscription','')]
 infos=[info(e) for e in D if T(e).get('name') and (T(e).get('historic') in('memorial','monument','archaeological_site') or T(e).get('tourism')=='artwork') and (e['type']=='node' or geom(e))]
+# named shops and services for the map: position, name, kind
+def kind(t):
+    a,s=t.get('amenity'),t.get('shop')
+    if a in('restaurant','cafe','fast_food','bar','pub','ice_cream','biergarten','food_court') or s in('bakery','pastry','confectionery','coffee'):return 'food'
+    if a in('theatre','cinema','library','arts_centre') or t.get('tourism') in('museum','gallery'):return 'fun'
+    if a in('bank','pharmacy','post_office','clinic','doctors','dentist','police','townhall') or t.get('tourism') in('hotel','hostel','guest_house','apartment','information'):return 'help'
+    if s and s!='vacant' or a=='marketplace':return 'shop'
+    if t.get('railway')=='tram_stop' or t.get('highway')=='bus_stop' or a in('parking','taxi') and t.get('access')!='private':return 'stop'
+pois=[]
+for e in D:
+    t=T(e);k=kind(t)
+    if not k or not t.get('name'):continue
+    g=Point(P(e)) if e['type']=='node' else geom(e)
+    if g is None or g.is_empty:continue
+    q=g if e['type']=='node' else g.representative_point()
+    if near.contains(q) and t['name'][0]!='[' and not any(o[2]==t['name'] and math.hypot(o[0]-q.x,o[1]-q.y)<45 for o in pois):pois.append([round(q.x,1),round(q.y,1),t['name'],k])
+pois.sort(key=lambda o:(o[3],o[2]))
 c0=np.array([(-29+15)/2,(49.5+65.8)/2]);fx=np.array([.938,.347]);bk=np.array([-.347,.938])
 half=Polygon([tuple(c0+fx*u+bk*d) for u,d in((-60,4.2),(60,4.2),(60,80),(-60,80))])
 ctr=hipRoof(max(parts(church.intersection(half)),key=lambda g:g.area).buffer(1.1,join_style='mitre',mitre_limit=2),'hip',7.2,0,10)
 churchRoof=[nr,len(ctr)];roofs.extend(ctr)
-city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
+city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,pois=pois,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
 os.makedirs(os.path.join(R,'public/data'),exist_ok=True)
 json.dump(city,open(os.path.join(R,'public/data/city.json'),'w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
 np.array(roofs,dtype='<f4').tofile(os.path.join(R,'blender/assets/roofs.bin'))

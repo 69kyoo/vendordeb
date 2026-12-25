@@ -79,9 +79,9 @@ def awning(p, k, x0, x1, y, d=1.6, drop=.7, fr='c:#d9d4c8'):
 def niche(p, x0, x1, y0, y1, zb, zf, ks=('room',) * 4):
     """Side walls, floor and ceiling behind a window, so that nobody looks into the hollow building at a slant."""
     for k, (a, b) in zip(ks, (((x0, y0), (x0, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0)), ((x0, y1), (x1, y1)))): p.add(k, [(*a, zb), (*b, zb), (*b, zf), (*a, zf)], [(0, 1, 2, 3)])
-def shopf(p, o, k='c:#2b2f2d', r=None, sign=True, door=False):
+def shopf(p, o, k='c:#2b2f2d', r=None, sign=True, door=False, lit=False):
     """Glazed shopfront with stall riser and fascia."""
-    w = o.w / 2; z = -o.get('depth', .25); q = o.path(); p.poly('glass', q, z + .02); p.box('room', o.x - w, o.x + w, o.y0, o.y1, z - 2.2, z - 2.15); niche(p, o.x - w, o.x + w, o.y0, o.y1, z - 2.2, z, ('c:#8d857a', 'c:#8d857a', 'c:#6b5a48', 'c:#c9c4b8'))
+    w = o.w / 2; z = -o.get('depth', .25); q = o.path(); p.poly('glass', q, z + .02); p.box('roomLit' if lit else 'room', o.x - w, o.x + w, o.y0, o.y1, z - 2.2, z - 2.15); niche(p, o.x - w, o.x + w, o.y0, o.y1, z - 2.2, z, ('c:#8d857a', 'c:#8d857a', 'c:#6b5a48', 'c:#c9c4b8'))
     if r: [p.box('c:' + r.choice(['#c9b59a', '#7a3b32', '#39556b', '#ddd6c6', '#4c6a4a']), x - .22, x + .22, .35, .35 + r.uniform(.4, 1.5), z - .7 - r.random(), z - .6) for x in [o.x - w + .5 + i * .9 for i in range(int(o.w / .9))]]
     p.ring(k, q, O(o.x, o.y0 + .1, o.y1 - .08, o.w - .16, max(0, o.arch - .05)).path(), z - .03, z + .08); n = max(1, round(o.w / 1.5))
     for i in range(1, n): x = o.x - w + o.w * i / n; p.box(k, x - .035, x + .035, o.y0, o.y1 - o.arch * .3, z, z + .07)
@@ -546,7 +546,7 @@ OWN = {'modern': modern, 'modernE': modernE, 'modernN': modernN, 'peach': peach,
 SPLIT = [(312561587, 'peach', (28.2, 31.6), (31.3, 19.6)), (312561587, 'cream', (31.3, 19.6), (34.3, 10.2)), (380776570, 'yellow', (34.3, 10.2), (41.2, -16.6)), (312561588, 'grey', (41.2, -16.6), (48, -37.2)), (4191898, 'green', (48, -37.2), (55.6, -63.5)), (4191898, 'greenB', (55.59, -63.64), (58.62, -65.82)), (4191898, 'greenB', (58.62, -65.82), (94.07, -53.73)), (4194112, 'bika', (-8, -139), (-39, -77)), (4194109, 'modernE', (-39.1, -77.9), (-51.5, -51.3)), (4194109, 'modernN', (-51.5, -51.3), (-81.8, -63.2)), (3305555, 'piac18w', (54, -146), (68, -187)), (312556662, 'kalvin17s', (-85, 102), (-70, 102)), (312556662, 'kalvin17e', (-70, 102), (-70, 139)), (312722617, 'subE', (-1.9, -161), (-5, -150)), (312722617, 'subN', (-5, -150), (-36, -160))]
 ALL = {304275917: 'arcade', 244469677: 'brown', 312561580: 'white', 312722617: 'pink', 3305555: 'piac18n', 4194112: 'bika', 4194109: 'modern'}
 
-def generic(p, W, H, r, st, n, col):
+def generic(p, W, H, r, st, n, col, sg=()):
     """Parametric stand-in for frontages without a usable photograph."""
     k = 'pl:' + col; t = 'pl:' + tone(col, .5); fr = r.choice(['c:#efece3', 'c:#4a3a2d', 'c:#e6e2d6'])
     if W < 2: wallp(p, k, W, -.1, H, []); return
@@ -559,8 +559,12 @@ def generic(p, W, H, r, st, n, col):
     for i in range(b):
         x = (i + .5) * w; lo.append(O(x, .1 if st == 'shop' or i == b // 2 else .95, g - .75, w - .9 if st == 'shop' else 1.4, .35 if st == 'shop' else ar))
         for j in range(1, n): y = g + (j - 1) * (H - g - (.3 if st == 'block' else .9)) / (n - 1); ops.append(O(x, y + .85, y + (2.3 if st == 'block' else min(2.95, fh - .5)), 1.7 if st == 'block' else 1.15))
+    named = {}
+    for x, s in sg: named.setdefault(min(int(x / w), b - 1), s) # bays with a shop that OSM knows
+    for i in named: lo[i] = O((i + .5) * w, .06, g - 1.0, w - .8)
     wallp(p, k, W, g, H, ops); wallp(p, t if st != 'block' else k, W, -.1, g, lo)
-    for i, o in enumerate(lo): shopf(p, o, 'c:#33302c', r, door=i % 2 == 0) if st == 'shop' or o.y0 < .5 else (cas(p, o, fr, .24, .66, 2, r), trim(p, t, o, .12, .05))
+    for i, s in named.items(): malls.fascia(p, (i + .5) * w, w - .5, g - .85, s)
+    for i, o in enumerate(lo): shopf(p, o, 'c:#33302c', r, door=i % 2 == 0, lit=True) if st == 'shop' or i in named or o.y0 < .5 else (cas(p, o, fr, .24, .66, 2, r), trim(p, t, o, .12, .05))
     for q, o in enumerate(ops):
         cas(p, o, fr, .2, 0 if st == 'block' else .68, 2, r)
         if st == 'block': p.box(t, o.x - .95, o.x + .95, o.y0 - .1, o.y0, 0, .1); (irail(p, o.x - 1.3, o.x + 1.3, o.y0 - .85, 1.0, 1.0, 1.0, 'm:#5c6468', False), p.box(t, o.x - 1.35, o.x + 1.35, o.y0 - 1.0, o.y0 - .85, 0, 1.1)) if int(o.x / w) % 4 == 2 else None
@@ -626,15 +630,19 @@ def bikadome(p):
             f = p.at(ry=a + PI / n).at(0, 0, 3.55 * c); g = O(0, 25.3, 26.9, 1.0, True); f.prism(t, g.path(.28), -.8, .7); f.poly('glass', g.path(), .73); f.ring('c:#e8e4d8', g.path(.12), g.path(), .7, .8)
         else: f = p.at(ry=a + PI / n).at(0, 0, 4.7); f.lathe(t, [(.5, 21), (.5, 24.9), (.62, 25.0), (.62, 25.25), (.5, 25.3)], 8); f.lathe(k, [(.58, 25.3), (.4, 26.0), (.18, 26.9), (.05, 28.2), (0, 28.25)], 8); f.at(0, 28.3, 0).ball('gold', .1, 8, 6)
 def build(city, roofs, mats, mk):
+    global malls
     from matlib import DEF, flat
+    import malls; OWN.update(malls.OWN); ALL.update(malls.ALL)
     import mats as MM
     DEF['farglass'] = lambda: flat('Távoli ablak', '#20282c', .12); near_c = (2, -25); bs = city['buildings']; bb = []
     for b in bs: q = ccw(b['p']); bb.append((q, min(x for x, _ in q) - 1, max(x for x, _ in q) + 1, min(y for _, y in q) - 1, max(y for _, y in q) + 1))
+    SG = malls.signs(city, [q[0] for q in bb])
     def covered(x, y, me): return any(i != me and a <= x <= c and d <= y <= e and inside(x, y, q) for i, (q, a, c, d, e) in enumerate(bb))
     for bi, b in enumerate(bs):
-        poly = bb[bi][0]; d = min(segdist(near_c[0], near_c[1] * 1, a, c)[0] for a, c in zip(poly, poly[1:] + poly[:1])); near = d < 165 or b['id'] in ALL
+        poly = bb[bi][0]; d = min(segdist(near_c[0], near_c[1] * 1, a, c)[0] for a, c in zip(poly, poly[1:] + poly[:1])); near = d < 165 or b['id'] in ALL or any(math.dist(q, (x, y)) < e for q in poly for x, y, e in malls.NEAR)
         if d > 700 or b['style'] == 'nave': pass
         t0 = len(TEXTS); r = random.Random(b['id']); L, i0 = max((math.dist(a, poly[(i + 1) % len(poly)]), i) for i, a in enumerate(poly)); a, c = poly[i0], poly[(i0 + 1) % len(poly)]; M0 = frame(a, c); Mi = M0.inverted(); g = Geo(); H = b['h']; name = b.get('name') or {'peach': 'Kossuth tér – Árkád Kávézó'}.get('') or f"Épület {b['id']}"; w = P(g, Mi)
+        if b['id'] in malls.MALL: malls.MALL[b['id']](w, b, poly, r, city); TEXTS[t0:] = [(x[0], M0 @ x[1], *x[2:]) for x in TEXTS[t0:]]; obj(name, g.mesh(name, mats), M0, 'Házak – tér'); continue
         if b['id'] in PAL: # one building in the photographs; the map's 15.5 m for the Hatvan utca part is an estimate, the eaves are level
             palace(w, b['id'], poly, 20.0, r, lambda x, y: covered(x, y, bi)); obj(name, g.mesh(name, mats), M0, 'Házak – tér'); continue
         for ring_, hole in [(poly, False)] + [(ccw(h)[::-1], True) for h in b.get('holes') or []]:
@@ -659,10 +667,13 @@ def build(city, roofs, mats, mk):
                     A = (u[0] + (v[0] - u[0]) * ta, u[1] + (v[1] - u[1]) * ta); B = (u[0] + (v[0] - u[0]) * tb, u[1] + (v[1] - u[1]) * tb); l = math.dist(A, B); f = w.at(frame(A, B)); n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l]; mx, my = (A[0] + B[0]) / 2 + n[0] * .8, (A[1] + B[1]) / 2 + n[1] * .8
                     if covered(mx, my, bi) and not tex: wallp(f, 'pl:' + b['c'] if near else 'pl:' + quant(b['c']), l, -.1, H, []); continue
                     fn = tex or (ALL.get(b['id']) if not hole and l > 2.2 else None)
+                    fn = fn and malls.pick(b['id'], fn, mx, my); sg = [] if hole or segs != [[0, 1, None]] and not tex else [((x / W - ta) * W, s) for x, s in SG.get(bi, {}).get(i, []) if ta <= x / W <= tb]
+                    if near and (fn or b['style'] in ('house', 'plain')): [malls.blade(f, x, s, r, min(3.55, H - 1.2)) for x, s in sg]
                     if fn: OWN[fn](f, l, H, r, **({'main': True} if tex == 'bika' else {})); (dormers(f, l, H, 'tri') if fn == 'arcade' and l > 4 and d < 200 else dormers(f, l, H, 'seg') if fn == 'grey' and tex and b['roof'] != 'flat' else None)
                     elif b['style'] == 'nave': wallp(f, 'whiteStone', l, -.1, H, [])
-                    elif near and not hole: generic(f, l, H, r, b['style'] if b['style'] != 'key' else 'classic', b.get('n') or max(2, round(H / 3.9)), b['c'])
+                    elif near and not hole: generic(f, l, H, r, 'shop' if malls.street(mx, my) else b['style'] if b['style'] != 'key' else 'classic', b.get('n') or max(2, round(H / 3.9)), b['c'], sg)
                     else: far(f, l, H, r, b['style'], b.get('n') or 0, b['c'])
+        if b['id'] in malls.CORNER: q = min(poly, key=lambda v: math.dist(v, malls.CORNER[b['id']])); e = (sum(v[0] for v in poly) / len(poly) - q[0], sum(v[1] for v in poly) / len(poly) - q[1]); m = math.hypot(*e); malls.bay(w.at(q[0] + e[0] / m * .4, 0, -(q[1] + e[1] / m * .4)), H); malls.dome(w.at(q[0] + e[0] / m * 3.2, 0, -(q[1] + e[1] / m * 3.2)), H + 1.2)
         if b['id'] == 4194112: q = min(poly, key=lambda q: math.dist(q, (-8.46, -139.61))); bikadome(w.at(q[0] - 3.4, 0, -(q[1] + 1.6)))
         TEXTS[t0:] = [(x[0], M0 @ x[1], *x[2:]) for x in TEXTS[t0:]]
         o = obj(name, g.mesh(name, mats), M0, 'Házak – tér' if near else 'Házak – környék'); roof(b, roofs, poly, Mi, mats, near, r, bs)
@@ -670,7 +681,7 @@ def build(city, roofs, mats, mk):
 def flush(mats):
     font = {}
     for s, M, size, mat, fnt, ex in TEXTS:
-        c = bpy.data.curves.new('Felirat ' + s, 'FONT'); c.body = s; c.size = size; c.extrude = ex; c.align_x = 'CENTER'; c.materials.append(mats(mat)); path = {'script': 'C:/Windows/Fonts/segoesc.ttf', 'sans': 'C:/Windows/Fonts/arialbd.ttf'}.get(fnt, 'C:/Windows/Fonts/georgiab.ttf')
+        c = bpy.data.curves.new('Felirat ' + s, 'FONT'); c.body = s; c.size = size; c.resolution_u = 12 if size > 1.2 else 3; c.extrude = ex; c.align_x = 'CENTER'; c.materials.append(mats(mat)); path = {'script': 'C:/Windows/Fonts/segoesc.ttf', 'sans': 'C:/Windows/Fonts/arialbd.ttf'}.get(fnt, 'C:/Windows/Fonts/georgiab.ttf')
         try: font.setdefault(path, bpy.data.fonts.load(path, check_existing=True)); c.font = font[path]; c.font.pack()
         except RuntimeError: pass
         o = obj('Felirat ' + s, c, M, 'Feliratok'); o.matrix_world = C @ M @ I

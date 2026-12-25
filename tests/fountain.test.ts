@@ -1,3 +1,4 @@
+import { BOUNDS } from '../src/sim/bounds'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -21,7 +22,7 @@ beforeAll(async () => {
     addFountains(w); addSolids(w, head.solids)
     for (const [x, y, a] of city.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], v = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; w.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + v[0] * o, y + u[1] * k + v[1] * o] as P2), 0.47) }
     for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) w.addDisc(...churchWorld(k * u, 0.1), 1); for (const [x, y] of city.trees) w.addDisc(x, y, 0.28) // trunks, as thick as in vegetation.ts
-    w.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
+    w.bounds = { ...BOUNDS }
   }
   city.beds.forEach((q) => W.addBarrier(q, 0.8, true))
   for (const [set, h] of [[city.fences, 1.4], [city.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)

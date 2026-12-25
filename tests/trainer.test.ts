@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { BOUNDS } from '../src/sim/bounds'
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
@@ -16,7 +17,7 @@ const S = { ...cleanSettings({}), headBob: 0, smoothing: 0 } as Settings
 const HOUSE: P2[] = [[-10, 5], [10, 5], [10, 25], [-10, 25]]
 const real = async () => {
   const W = new CollisionWorld(); for (const b of city.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)); W.addFootprint(b.p, b.holes) } W.addPolygon(city.church); W.addFootprint(city.church); city.beds.forEach((b) => W.addBarrier(b, 0.8, true))
-  const b = readFileSync('public/data/map.vdm'); addSolids(W, (await openMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)).head.solids); W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }; return W
+  const b = readFileSync('public/data/map.vdm'); addSolids(W, (await openMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)).head.solids); W.bounds = { ...BOUNDS }; return W
 }
 const make = (W = new CollisionWorld(), house = true) => {
   if (house) { W.addPolygon(HOUSE); W.addFootprint(HOUSE); W.bounds = { x0: -100, x1: 100, y0: -100, y1: 100 } }
@@ -54,16 +55,16 @@ describe('views', () => {
 })
 describe('places', () => {
   it('puts the player on free ground at every place, facing it', async () => {
-    const W = await real(), { p, t, g } = make(W, false); expect(t.places).toHaveLength(17)
+    const W = await real(), { p, t, g } = make(W, false); expect(t.places).toHaveLength(21)
     for (const q of t.places) { t.teleport(q.id); if (q.high) { expect(p.feet).toBeGreaterThan(30); expect(p.cheat.fly).toBe(true); continue } if (p.cheat.fly) t.set('fly', false); expect(W.free(...p.pos, RADIUS), q.id).toBe(true); const l = g.places.find((o) => o.id === q.id); if (l) expect(Math.hypot(l.x - p.pos[0], l.y - p.pos[1]), q.id).toBeLessThan(l.r * 1.5) }
     for (const l of g.places) expect(W.free(...standSpot(W, l), RADIUS)).toBe(true)
   })
-  it('tours all twelve places without touching the church', async () => {
-    const W = await real(), { p, t, g, run } = make(W, false), { path, stops } = tourPath([11, 13], 0, g.places.map((l) => [l.x, l.y]), W, city.church); expect(stops).toHaveLength(12); for (let i = 1; i < stops.length; i++) expect(stops[i].i).toBeGreaterThanOrEqual(stops[i - 1].i)
+  it('tours all sixteen places without touching the church', async () => {
+    const W = await real(), { p, t, g, run } = make(W, false), { path, stops } = tourPath([11, 13], 0, g.places.map((l) => [l.x, l.y]), W, city.church); expect(stops).toHaveLength(16); for (let i = 1; i < stops.length; i++) expect(stops[i].i).toBeGreaterThanOrEqual(stops[i - 1].i)
     for (const s of stops) expect(Math.hypot(path[s.i].x - s.at[0], path[s.i].z + s.at[1])).toBeLessThan(2.5); t.tour(true); expect(t.touring).toBe(true); run(20); expect(p.feet).toBeGreaterThan(12); expect(g.found).toBe(0); p.hold('left'); run(0.1); expect(t.touring).toBe(false); expect(p.cheat.fly).toBe(true)
   })
   it('saves and restores a position, and rises and lands', () => { const { p, t, W } = make(); expect(t.loadPosition()).toBe(false); p.pos = [3, -4]; t.savePosition(); t.rise(50); expect(p.feet).toBeCloseTo(50, 0); t.loadPosition(); expect(p.pos).toEqual([3, -4]); expect(p.feet).toBe(0); expect(t.state.fly).toBe(false); t.rise(20); p.pos = [0, 15]; t.land(); expect(p.feet).toBe(0); expect(W.free(...p.pos, RADIUS)).toBe(true) })
-  it('reports changes and lists or clears discoveries', () => { const { t, g, store } = make(), f = vi.fn(), off = t.subscribe(f); t.set('hud', false); expect(f).toHaveBeenCalledTimes(1); off(); t.set('hud', true); expect(f).toHaveBeenCalledTimes(1); t.discoverAll(); expect(g.found).toBe(12); t.forgetAll(); expect(g.found).toBe(0); expect(store).toHaveBeenCalledTimes(2); expect(t.toTarget()).toBe(true); expect(t.info().calls).toBe(3) })
+  it('reports changes and lists or clears discoveries', () => { const { t, g, store } = make(), f = vi.fn(), off = t.subscribe(f); t.set('hud', false); expect(f).toHaveBeenCalledTimes(1); off(); t.set('hud', true); expect(f).toHaveBeenCalledTimes(1); t.discoverAll(); expect(g.found).toBe(16); t.forgetAll(); expect(g.found).toBe(0); expect(store).toHaveBeenCalledTimes(2); expect(t.toTarget()).toBe(true); expect(t.info().calls).toBe(3) })
 })
 describe('practice runs', () => {
   const finish = (g: Game) => { for (const q of ROUTES[0].points.slice(1)) g.update(q, 1) }

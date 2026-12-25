@@ -3,7 +3,7 @@ Trees, hedges, beds and grass stay out: the game grows its own, with levels of d
 import bpy, json, os, numpy as np
 from matlib import cache
 from mats import lin
-CELL = 48; FAR = 330
+CELL = 48; NEAR = (-330, -400, 420, 470) # playable area, same as src/sim/bounds.ts
 SKIP = {'Fák', 'Növényzet'}; SKIP_OBJ = ('Távoli talaj',)
 TEX = {'walk', 'yard', 'foot', 'cycle', 'lane', 'road', 'soil', 'grass', 'roof0', 'roof1', 'roof2', 'roof3'}
 OWN = {'glass', 'pglass', 'water', 'waterG', 'foam', 'dial', 'dialW', 'img:medallion.png'}
@@ -15,6 +15,9 @@ def PV(l, g, stripe, slab=(.6, .3)): return [(l, .72), (g, 0), ('#5f594e', PAVIN
 def SE(x, y, a='#bdb7a8', b='#8e9aa3', c='#a4aa93'): return [(a, .75), (b, 0), (c, SETT), (.2, .19, x, -y)] # setts in rings round a centre, city metres
 def MO(a, b): return [(a, .22), (b, 0), ('#8f9a98', MOSAIC), (1, 0, 0, 0)] # 1: middle tone mixed from the two colours
 SPEC = {
+ 'stoneF': MA('#d8d1c1', '#cdc5b4', '#a39d8d', 1.3, .62, .007), 'stoneC': PL('#8a7a72', .5, .8, 1.4), 'glassB': F('#1c3242', .06, .35, .1), 'glassC': F('#35566c', .08, .3, .1), 'glassD': F('#18242c', .08, .2, .1), 'glassL': F('#7f9dae', .1, .25, .1),
+ 'tileW': MA('#e8e9e8', '#e0e2e2', '#aeb3b4', .95, .95, .014), 'brickG': MA('#b7b1ac', '#a8a29d', '#cbc6c0', .26, .075, .01), 'brickK': MA('#8a7c70', '#776a5f', '#a0968a', .26, .075, .008), 'panelO': MA('#c65a30', '#bb502a', '#7f3519', 1.5, .72, .012), 'panelR': MA('#672631', '#5b2029', '#3f151c', 1.6, .42, .012), 'panelY': MA('#d9b566', '#cfaa5a', '#8f7437', 1.5, .72, .012),
+ 'sheetG': MA('#8b8f91', '#84888a', '#66696b', .22, 6, .025), 'louvreG': MA('#6b7073', '#64696c', '#34383a', 6, .16, .05), 'settW': MA('#585b5c', '#4d5051', '#3a3b3a', .2, .2, .012), 'signW': F('#f3f1ea', .4), 'signY': F('#ecc531', .4),
  'settF': SE(-18.4, -63.5), 'settB': SE(-6.7, -90.4), 'settS': SE(39.34, -107.99), 'granite': PL('#c9c5ba', .3, .8, 1.2), 'brickW': MA('#b4552f', '#9c4526', '#b9aa95', .26, .075, .01), 'terraL': F('#c99a78', .8), 'blackS': F('#1b1c1f', .18),
  'mosaicG': MO('#15603f', '#2d55a5'), 'mosaicD': MO('#123f63', '#3d9aa0'), 'jointL': F('#9f9580', .95), 'mosaicT': MO('#1f8fb4', '#8fdbe6'), 'poolBlue': F('#2f6f9f', .3), 'poolT': F('#39bcd6', .3), 'poolD': F('#2c4a58', .5), 'hedgeL': F('#7f9f44', .8),
  'chWall': PL('#e9d083', .3), 'chTrim': PL('#edd890', .26), 'chWhite': PL('#e4e1d8', .42), 'chStone': PL('#a8a298', .6, .85, 1.8), 'chRoof': [('#474c53', .55), ('#33373c', .3), ('#474c53', SEAM), (.55, 0, 0, 0)], 'joint': F('#4d483f', .95),
@@ -31,7 +34,7 @@ SPEC = {
 }
 ROOM = ['#0b0a09', '#14120f', '#1d1a16', '#3a3126']; CURT = ['#cfcabd', '#e8e4da', '#dcd7cb', '#b9b3a4']
 # What shines after dark, read by the game: floodlit church walls, lamp glass, church windows lit from inside
-NIGHT = {'chWall': 1, 'chTrim': 1, 'chWhite': 1, 'chStone': 1, 'lamp': 2, 'roomLit': 3}
+NIGHT = {'chWall': 1, 'chTrim': 1, 'chWhite': 1, 'chStone': 1, 'lamp': 2, 'roomLit': 3, 'signW': 3, 'signY': 3}
 rows = []; index = {}; KEY = {}
 def row(k, v=0):
     if (k, v) not in index:
@@ -65,7 +68,7 @@ def split(name, d, M, proto, house=0):
     if not proto and np.linalg.det(R) < 0: tv = tv[:, ::-1]; n = n.reshape(-1, 3, 3)[:, ::-1].reshape(-1, 3); uv = uv.reshape(-1, 3, 2)[:, ::-1].reshape(-1, 2) if uv is not None else None
     # apparent size of every connected piece: geometric mean of its two largest extents
     u, inv = np.unique(lab, return_inverse=True); k = len(u); c = np.bincount(inv, minlength=k)[:, None]; mean = np.stack([np.bincount(inv, w[:, i], k) for i in range(3)], 1) / c; q = w - mean[inv]; cov = np.stack([np.bincount(inv, q[:, i] * q[:, j], k) for i in range(3) for j in range(3)], 1).reshape(-1, 3, 3) / c[:, :, None]; e = np.sqrt(np.maximum(np.linalg.eigvalsh(cov), 0)) * 2; size = np.sqrt(e[:, 2] * e[:, 1]); cls = np.where(size > 1.5, 0, np.where(size > .5, 1, np.where(size > .16, 2, 3)))
-    ti = inv[tv[:, 0]]; cx = np.floor(mean[:, 0] / CELL).astype(int); cz = np.floor(mean[:, 2] / CELL).astype(int); far = np.hypot(mean[:, 0], mean[:, 2]) > FAR
+    ti = inv[tv[:, 0]]; cx = np.floor(mean[:, 0] / CELL).astype(int); cz = np.floor(mean[:, 2] / CELL).astype(int); far = (mean[:, 0] < NEAR[0]) | (mean[:, 0] > NEAR[2]) | (-mean[:, 2] < NEAR[1]) | (-mean[:, 2] > NEAR[3])
     P = w[tv]; tc = cls[ti].copy(); keep = ~(far[ti] & (tc > 1)) if not proto else np.ones(len(tv), bool)
     for m, key in enumerate(keys):
         s = (mi == m) & keep
@@ -111,7 +114,7 @@ def solids(name, d, M, only=None):
 def porch(city):
     """True for points clearly outside every building outline, e.g. the columns of a portico."""
     from lib import inside, segdist
-    near = [b['p'] for b in city['buildings'] if min(np.hypot(x, y) for x, y in b['p']) < 260]
+    near = [b.get('base') or b['p'] for b in city['buildings'] if min(np.hypot(x, y) for x, y in b['p']) < 460]
     def f(x, y): return not any(min(q[0] for q in p) - 1 < x < max(q[0] for q in p) + 1 and min(q[1] for q in p) - 1 < y < max(q[1] for q in p) + 1 and (inside(x, y, p) or min(segdist(x, y, a, b)[0] for a, b in zip(p, p[1:] + p[:1])) < .45) for p in near)
     return f
 SOLID = {'Terasz', 'Utcabútorok', 'Villamos', 'Szobrok'}

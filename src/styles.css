@@ -147,6 +147,8 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .breath i { display: block; height: 100%; background: #6fc36b; transform-origin: 0 0; transition: transform .15s linear, background .2s }
 .breath[data-tired='true'] i { background: var(--bad) }
 .gait { font-size: 16px; font-weight: 640 }
+.chart { transition: width .22s cubic-bezier(.2, .8, .3, 1) } .chart[data-reach='wide'] { width: clamp(330px, 32vw, 640px) }
+.marker[data-own='true'] i { background: #b45cff } .marker[data-own='true'][data-off='true'] i { background: var(--night); border-color: #b45cff }
 .marker { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .2s }
 .marker i { position: absolute; width: 17px; height: 17px; margin: -8.5px; transform: rotate(45deg); background: var(--signal); border: 3px solid var(--night) }
 .marker[data-off='true'] i { background: var(--night); border-color: var(--signal) }
@@ -206,10 +208,13 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .legend li button:hover { background: rgb(255 255 255 / .12) } .legend li button[data-on='false'] { color: rgb(255 255 255 / .7); font-weight: 480 }
 .legend li i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; font-style: normal; font-weight: 800; font-size: 15px; color: var(--signal); border: 2px solid var(--signal); border-radius: 50% }
 .legend li button[data-on='true'] i { border-color: #fff } .legend svg { width: 100%; fill: #fff }
+.legend .kinds li { display: flex; align-items: center } .legend .kinds li button:first-child { flex: 1; width: auto } .legend .kinds i { border: 2px solid #fff; border-radius: 8px } .legend .kinds button[data-on='false'] i { opacity: .35 }
+.legend li .turn { flex: none; justify-content: center; width: 34px; padding: 2px 0 5px; font-size: 24px; line-height: 1 }
+.legend .way { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px; padding: 9px 10px; background: rgb(255 255 255 / .1); border-radius: 9px } .legend .way i { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50% } .legend .way p { min-width: 0; overflow-wrap: anywhere } .legend .way b, .legend .way span { display: block } .legend .way span { font-size: 14px; color: rgb(255 255 255 / .75) } .legend .way button { padding: 5px 10px; font-size: 15px; font-weight: 640; border-radius: 7px; background: rgb(255 255 255 / .14) } .legend .way button:hover { color: var(--ink); background: #fff }
 .legend .btn { justify-self: start; font-size: 21px } .legend .note { font-size: 13px; color: rgb(255 255 255 / .72) }
 .zoom { position: absolute; right: clamp(14px, 2vw, 36px); bottom: clamp(14px, 2vw, 36px); display: grid; gap: 7px }
 .zoom button { display: grid; place-items: center; width: 46px; height: 46px; font-size: 26px; font-weight: 700; line-height: 1; background: rgb(28 30 36 / .93); border-radius: 11px } .zoom button:hover { color: var(--ink); background: #fff } .zoom svg { width: 30px; fill: currentColor }
-.hint { position: absolute; right: calc(clamp(14px, 2vw, 36px) + 62px); bottom: clamp(14px, 2vw, 36px); display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 9px 14px; font-size: 15px; background: rgb(28 30 36 / .86); border-radius: 11px } .hint kbd { margin-right: 6px; background: rgb(255 255 255 / .16) }
+.hint { position: absolute; right: calc(clamp(14px, 2vw, 36px) + 62px); bottom: clamp(14px, 2vw, 36px); display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 9px 14px; font-size: 15px; background: rgb(28 30 36 / .86); border-radius: 11px } .hint strong { flex-basis: 100%; font-weight: 680 } .hint kbd { margin-right: 6px; background: rgb(255 255 255 / .16) }
 
 /* pause */
 .pause { position: fixed; inset: 0; z-index: 4; display: flex; gap: clamp(24px, 5vw, 96px); padding: clamp(20px, 3.2vw, 56px); overflow: auto; background: linear-gradient(90deg, rgb(28 30 36 / .88) 0%, rgb(28 30 36 / .66) 45%, rgb(28 30 36 / .38) 100%); animation: reveal .15s both }
