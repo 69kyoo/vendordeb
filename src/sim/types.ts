@@ -7,7 +7,7 @@ export interface BuildingData {
 }
 export interface CityData {
   origin: P2; churchRoof: P2; buildings: BuildingData[]
-  regions: Record<string, P2[][][]>; curbs: P2[][]; marks: P2[][]; zebra: [number, number, number, number][]
+  regions: Record<string, P2[][][]>; curbs: P2[][]; /** Painted lines: kind and points. */ marks: [string, P2[]][]; /** Direction arrows: place, heading and which of L, S, R. */ arrows: [number, number, number, string][]; /** Middle of the moving lanes; `src` says where the number of lanes comes from. */ roads: { id: number; name: string; lanes: number; w: number; lw: number; src: 'osm' | 'imagery' | 'estimated'; l: P2[] }[]; zebra: [number, number, number, number][]
   tracks: P2[][]; trees: [number, number, number, number, string][]
   furniture: Record<string, any[][]>; fences: P2[][]; hedges: P2[][]; beds: P2[][]
   traffic: [number, P2[]][]; info: [number, number, string, string, string, string, string][]; /** Named shops and services: x, y, name, kind. */ pois: [number, number, string, Kind][]; streets: [string, P2[]][]; squares: [string, P2[][]][]; church: P2[]; kistemplom: P2[]

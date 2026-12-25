@@ -6,6 +6,8 @@ import numpy as np
 from shapely.geometry import Polygon,LineString,Point,MultiPolygon,box,MultiLineString
 from shapely.ops import unary_union,linemerge,split
 from shapely import constrained_delaunay_triangles as cdt, set_precision
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from roads import CAR,Network
 R=os.path.join(os.path.dirname(__file__),'..')
 D=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8'))['elements']
 LA,LO=47.5315,21.6245;KX=111320*math.cos(math.radians(LA))
@@ -168,11 +170,11 @@ buf=lambda L,extra=0,cap='flat':unary_union([l.buffer(W[T(e)['highway']]/2+extra
 poly=lambda f:unary_union([g for e in D if e['type'] in('way','relation') and 'building' not in T(e) and f(T(e)) for g in [geom(e)] if g is not None and not g.is_empty] or [Polygon()])
 tracks=[l for e,l in lines if T(e).get('railway')=='tram']
 TR=unary_union(tracks)
-road=buf(hw('tertiary','secondary','tertiary_link','residential','unclassified'),0,'round')
-serv=buf(hw('service','living_street'),0,'round')
+NET=Network(hw(*CAR),D,BU);road=NET.area
+serv=unary_union([l.buffer((5.8 if T(e).get('lanes')=='2' else W[T(e)['highway']])/2,cap_style='round',join_style='round',quad_segs=4) for e,l in hw('service','living_street')])
 square=poly(lambda t:t.get('highway')=='pedestrian')
 ped=buf(hw('pedestrian'),0,'round');foot=buf(hw('footway','steps','path'),0,'round');cyc=buf(hw('cycleway'),0,'round')
-walk=buf(hw('tertiary','secondary','tertiary_link','residential','unclassified'),2.6,'round')
+walk=road.buffer(2.6)
 park=poly(lambda t:t.get('leisure') in('park','playground') or t.get('landuse') in('grass','religious') or t.get('natural') in('scrub','wood'))
 bed=poly(lambda t:t.get('landuse')=='flowerbed')
 parking=poly(lambda t:t.get('amenity')=='parking' and t.get('parking')!='underground')
@@ -208,27 +210,38 @@ add('grass',park)
 add('walk',walk)
 add('yard',AR)
 regions={n:[pj(q) for q in parts(g)] for n,g in REG}
-rd=dict(REG)['road'];curbs=[]
+rd=dict(REG)['road'];shapely.prepare(rd);curbs=[]
 near=box(*NEAR)
 for q in parts(rd):
     for rg in [q.exterior,*q.interiors]:
         l=LineString(rg.coords).intersection(near)
         for s in getattr(l,'geoms',[l]):
             if s.geom_type=='LineString' and s.length>1:curbs.append([r2(c) for c in s.simplify(.05).coords])
-# lane markings: only on through roads
-marks=[[r2(c) for c in l.intersection(near).coords] for e,l in hw('tertiary','secondary') if l.intersection(near).geom_type=='LineString' and l.length>12 and T(e).get('oneway')!='yes' and not l.intersection(near).is_empty]
+marks,arrows=NET.marks(near)
 zeb=[]
 rl=hw('tertiary','secondary','residential')
+ZW=lambda e,l,p:sum(NET.by[e['id']].sides(l.project(p)))-.6
 for e in D:
     if e['type']=='node' and T(e).get('highway')=='crossing' and T(e).get('crossing:markings')!='no' and T(e).get('crossing') not in('unmarked',):
         p=Point(P(e))
         for ee,l in rl:
             if l.distance(p)<.3 and near.contains(p):
-                s=l.project(p);a=l.interpolate(max(0,s-1));b=l.interpolate(min(l.length,s+1));zeb.append([round(p.x,2),round(p.y,2),round(math.atan2(b.y-a.y,b.x-a.x),3),W[T(ee)['highway']]]);break
+                s=l.project(p);a=l.interpolate(max(0,s-1));b=l.interpolate(min(l.length,s+1));zeb.append([round(p.x,2),round(p.y,2),round(math.atan2(b.y-a.y,b.x-a.x),3),round(ZW(ee,l,p),2)]);break
 
 # ---------- vegetation ----------
+moved={'kerb':0,'gone':0};shapely.prepare(road);RINGS={}
+def kerb(x,y,gap,far=3.5):
+    p=Point(x,y)
+    if road.distance(p)>=gap:return x,y
+    if gap not in RINGS:e=road.buffer(gap+.05);RINGS[gap]=[r for g in getattr(e,'geoms',[e]) for r in(g.exterior,*g.interiors)]
+    r=min(RINGS[gap],key=lambda r:r.distance(p));q=r.interpolate(r.project(p))
+    if q.distance(p)>far+gap or BU.contains(q):moved['gone']+=1;return None
+    moved['kerb']+=1;return q.x,q.y
 trees=[];blocked=unary_union([BU.buffer(1.8),road.buffer(.4),TR.buffer(3)])
 def tree(x,y,k,h,src):
+    q=kerb(x,y,.7)
+    if not q:return
+    x,y=q
     if AREA.contains(Point(x,y)) and not B8.contains(Point(x,y)) and all((x-a[0])**2+(y-a[1])**2>15 for a in trees):trees.append([round(x,2),round(y,2),k,round(h,1),src])
 for x,y in [(4,12),(3,9),(2,5),(4,2)]:tree(x,y,1,5.2,'photo')
 for b in BEDS[4:]:
@@ -263,8 +276,10 @@ for e in D:
             if not AREA.contains(p) or BU.contains(p):continue
             d=math.radians(90-float(t['direction'])) if t.get('direction','').replace('.','').isdigit() else nearDir(p)
             if k=='signal':
-                l=min((l for _,l in rl),key=lambda l:l.distance(p));s=l.project(p);a1=l.interpolate(max(0,s-1));b1=l.interpolate(min(l.length,s+1));th=math.atan2(b1.y-a1.y,b1.x-a1.x);p=Point(p.x+math.sin(th)*4.6,p.y-math.cos(th)*4.6);d=th+math.pi
-            F[k].append([round(p.x,2),round(p.y,2),round(d,2)]+([t['name']] if k=='stop' and 'name' in t else []))
+                l=min((l for _,l in rl),key=lambda l:l.distance(p));s=l.project(p);a1=l.interpolate(max(0,s-1));b1=l.interpolate(min(l.length,s+1));th=math.atan2(b1.y-a1.y,b1.x-a1.x);rr=NET.nearest(p);o=rr.sides(rr.line.project(p))[1]+.7;p=Point(p.x+math.sin(th)*o,p.y-math.cos(th)*o);d=th+math.pi
+            q=kerb(p.x,p.y,.5,8)
+            if not q:continue
+            p=Point(q);F[k].append([round(p.x,2),round(p.y,2),round(d,2)]+([t['name']] if k=='stop' and 'name' in t else []))
     if t.get('historic')=='memorial' or t.get('tourism')=='artwork':
         x,y=P(e);F['memorial'].append([round(x,2),round(y,2),t.get('memorial') or t.get('artwork_type') or '',t.get('name','')])
 # benches seen along the hedge beds
@@ -279,7 +294,7 @@ for e,l in hw('tertiary','residential','pedestrian'):
     if not near.intersects(l):continue
     n=int(l.length//28)
     for i in range(n):
-        s=(i+.5)*l.length/max(n,1);a=l.interpolate(s);b=l.interpolate(min(l.length,s+.5));th=math.atan2(b.y-a.y,b.x-a.x);o=W[T(e)['highway']]/2+.7;p=Point(a.x-math.sin(th)*o,a.y+math.cos(th)*o)
+        s=(i+.5)*l.length/max(n,1);a=l.interpolate(s);b=l.interpolate(min(l.length,s+.5));th=math.atan2(b.y-a.y,b.x-a.x);o=(NET.by[e['id']].sides(s)[0] if e['id'] in NET.by else W[T(e)['highway']]/2)+.7;p=Point(a.x-math.sin(th)*o,a.y+math.cos(th)*o)
         if B4.contains(p) or rd.contains(p) or not near.contains(p) or TR.distance(p)<4 or any((p.x-u)**2+(p.y-v)**2<400 for u,v in occ) or square.contains(p) and p.y>-90:continue
         occ.append((p.x,p.y));F['lampS'].append([round(p.x,2),round(p.y,2),round(th-math.pi/2,2)])
 # historic catenary / lantern posts: first ones measured, the rest continue at the measured ~20 m rhythm beside the tracks
@@ -303,7 +318,7 @@ for e,l in hw('tertiary','residential','pedestrian','living_street'):
     if not n or n in seen or not near.intersects(l):continue
     pt=l.intersection(near).interpolate(3) if l.intersection(near).geom_type=='LineString' else None
     if pt is None:continue
-    a=l.project(pt);b=l.interpolate(min(l.length,a+1));th=math.atan2(b.y-pt.y,b.x-pt.x);o=W[T(e)['highway']]/2+.9;q=Point(pt.x-math.sin(th)*o,pt.y+math.cos(th)*o)
+    a=l.project(pt);b=l.interpolate(min(l.length,a+1));th=math.atan2(b.y-pt.y,b.x-pt.x);o=(NET.by[e['id']].sides(a)[0] if e['id'] in NET.by else W[T(e)['highway']]/2)+.9;q=Point(pt.x-math.sin(th)*o,pt.y+math.cos(th)*o)
     if B3.contains(q) or rd.contains(q) or square.contains(q) and q.y>-60:continue
     seen.add(n);F['sign'].append([round(q.x,2),round(q.y,2),round(th,2),n])
 fences=[[r2(c) for c in l.coords] for e,l in lines if T(e).get('barrier') in('fence','wall','retaining_wall') and near.intersects(l)]
@@ -341,9 +356,12 @@ c0=np.array([(-29+15)/2,(49.5+65.8)/2]);fx=np.array([.938,.347]);bk=np.array([-.
 half=Polygon([tuple(c0+fx*u+bk*d) for u,d in((-60,4.2),(60,4.2),(60,80),(-60,80))])
 ctr=hipRoof(max(parts(church.intersection(half)),key=lambda g:g.area).buffer(1.1,join_style='mitre',mitre_limit=2),'hip',7.2,0,10)
 churchRoof=[nr,len(ctr)];roofs.extend(ctr)
-city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,pois=pois,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
+roads=[dict(id=r.id,name=r.name,lanes=max(n for _,n in r.runs),w=r.width(),lw=round(r.lane(0),2),src=r.src,l=[r2(c) for c in r.line.coords]) for r in NET.roads if near.intersects(r.line)]
+city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,arrows=arrows,roads=roads,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,pois=pois,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
 os.makedirs(os.path.join(R,'public/data'),exist_ok=True)
 json.dump(city,open(os.path.join(R,'public/data/city.json'),'w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
 np.array(roofs,dtype='<f4').tofile(os.path.join(R,'blender/assets/roofs.bin'))
 print('buildings',len(B),stat,'roof tris',nr,'trees',len(trees),{k:len(v) for k,v in F.items()},'zebra',len(zeb),'curbs',len(curbs))
 print({n:(len(v),sum(len(r) for p in v for r in p)) for n,v in regions.items()})
+from collections import Counter
+print('roads',len(roads),Counter(r['src'] for r in roads),'marks',Counter(k for k,_ in marks),'arrows',len(arrows),'moved',moved)

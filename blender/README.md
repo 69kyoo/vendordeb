@@ -14,15 +14,21 @@ Képek egy vagy több kamerából:
 
 ## A játék pályája
 
-A VENDORDEB ebből a modellből tölti be a teret. Változtatás után két lépés frissíti a `public/data/map.vdm` fájlt (kb. egy perc; `save=0` mellett a `.blend` érintetlen marad):
+A VENDORDEB ebből a modellből tölti be a teret. Változtatás után három lépés frissíti a `public/data/map.vdm` fájlt (kb. négy perc; `save=0` mellett a `.blend` érintetlen marad):
 
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P blender/src/build.py -- save=0 web=1
 ```
 
 ```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P blender/src/shade.py
+```
+
+```powershell
 node tools/pack_map.mjs
 ```
+
+A középső lépés (`shade.py`) előre kiszámolja a lágy árnyékot: a falakhoz sarokpontonként, a talajhoz képként (`public/textures/map/shade.png`). Ha kimarad, a falak árnyék nélkül jelennek meg.
 
 Az export a szkriptekből épít, ezért a `.blend` fájlban kézzel végzett módosítás nem kerül át. A fák, a feltérképezett sövények és a virágágyak a játékban a saját, távolság szerint egyszerűsödő változatukkal jelennek meg; a nyírt bokrok és sövénytömbök a modellből jönnek.
 
@@ -35,7 +41,7 @@ A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `groun
 | Fájl | Tartalom |
 | --- | --- |
 | `church.py` | Nagytemplom |
-| `ground.py` | burkolatok, úttestek, szegélyek, felfestések, sínek |
+| `ground.py` | burkolatok, úttestek, szegélyek, süllyesztett szegélyek, sávok és nyilak felfestése, aknafedelek, víznyelők, sínek |
 | `houses.py` | épületek; az Aranybika portikusza fölötti íves oromzat a bikával |
 | `monuments.py` | szobrok, a főnix alakja, üvegpiramis, pavilon, terasz |
 | `places.py` | egyenként újramodellezett helyszínek, lásd lent |
@@ -43,6 +49,7 @@ A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `groun
 | `furniture.py`, `tram.py`, `plants.py` | utcabútorok, villamos, növényzet |
 | `lib.py`, `mats.py`, `matlib.py` | geometriai eszközök, anyagok |
 | `scene.py`, `shots.py` | kamerák és fények, képek készítése |
+| `shade.py` | előre számolt lágy árnyék a `web.py` kimenetéhez |
 | `web.py` | export a játéknak, az anyagok játékbeli táblázatával (`SPEC`) |
 
 ### `places.py`
@@ -78,6 +85,7 @@ A visszahúzott földszintek alaprajza a `city.json` `base` mezője (`tools/expo
 | Elem | Forrás |
 | --- | --- |
 | Alaprajzok, utak, sínek, szobrok, kerítések, a két medence körvonala, a padok többsége | OpenStreetMap |
+| Sávok száma, buszöblök | OSM, ahol ott van; a többi légifelvételen megszámolva (`data/lanes.json`), a rövid mellékutcáké becsült. A sávszélesség, a nyilak, az aknafedelek és az aszfalt kopása **becsült** |
 | Nagytemplom | OSM-alaprajz, fotókról leolvasott magasságok; a díszek kézzel modellezettek |
 | A tér körüli homlokzatok (Árkád Kávézó, sárga ház, szürke, barna és zöld ház, Hatvan utca 1. a toronnyal, Aranybika, Kálvin téri üzletközpont stb.) | szabad licencű fotók alapján, tengelyenként modellezve; a méretek becsültek |
 | Fórum, Pláza, Nagypiac, Kálvin tér, Simonffy utcai sarokházak | OSM-alaprajz, szabad licencű fotók; a méretek és a fotón nem látható oldalak becsültek |

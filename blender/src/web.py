@@ -25,7 +25,7 @@ SPEC = {
  'copper': F('#221d1b', .38, .55, .5), 'verdigris': F('#6d8f6f', .55, .3, .4), 'gold': F('#d9a53a', .28, .95, .1), 'brass': F('#b18a45', .3, .9), 'iron': F('#1d1e1e', .45, .6, .2), 'zinc': F('#8d9294', .42, .75, .3), 'louvre': F('#6b3429', .6, 0, .3), 'door': F('#3b2318', .42, 0, .35), 'frame': F('#2b2f30', .5), 'terra': F('#a65a3a', .8),
  'roomLit': F('#2a251e', 1, 0, 0), 'curtain': F('#d9d5ca', 1, 0, 0), 'lamp': F('#efe9d6', .25), 'square': PV('#cbbc9b', '#a3a8a8', (4.8, 1.2)), 'tram': PV('#ccb484', '#bbab8b', (6, .35), (1.2, .6)), 'platform': PV('#cec5af', '#dad3c3', (3, .3), (.4, .2)),
  'ringPave': PV('#beb8a9', '#beb8a9', (4, .01), (.2, .2)), 'slate': F('#4b5058', .55, .1, .35), 'sheetL': F('#a59d8c', .6, .2, .4), 'tentW': F('#efece3', .9, 0, .12), 'shopRed': F('#b5302c', .45, 0, .15), 'ashlarL': MA('#cdc2ac', '#c3b7a0', '#a89d88', 1.2, .6, .006),
- 'curb': PL('#a9a59b', .4, .85, 1.6), 'paint': F('#dedcd2', .7, 0, .5), 'rail': F('#8f8a84', .25, .95, .5), 'groove': F('#15130f', .9), 'castiron': F('#4a4643', .5, .7, .4), 'marble': PL('#d5cfc1', .4, .55, 2), 'whiteStone': PL('#dfdace', .35, .6, 2),
+ 'curb': PL('#a9a59b', .4, .85, 1.6), 'paint': F('#dedcd2', .7, 0, .5), 'paintY': F('#d9a92f', .7, 0, .5), 'tactile': F('#cdb35a', .8, 0, .4), 'rail': F('#8f8a84', .25, .95, .5), 'groove': F('#15130f', .9), 'castiron': F('#4a4643', .5, .7, .4), 'marble': PL('#d5cfc1', .4, .55, 2), 'whiteStone': PL('#dfdace', .35, .6, 2),
  'bronze': [('#2c241c', .42), ('#5d7a68', .65), ('#2c241c', BRONZE), (0, 0, 0, 0)], 'crazy': [('#c3c5b4', .35), ('#dedccb', 0), ('#98a093', CRAZY), (0, 0, 0, 0)], 'mosaic': [('#1f7f9c', .25), ('#bfe3df', 0), ('#c9cdc6', MOSAIC), (0, 0, 0, 0)],
  'lampiron': F('#56646b', .42, .35, .3), 'greenPaint': F('#1f3d2e', .38, .1, .2), 'wood': [('#6b4328', .55), ('#a06f42', 0), ('#6b4328', WOOD), (0, 0, 0, 0)], 'cloth': F('#cfc5b0', .95, 0, .2), 'clothG': F('#1e5b45', .9, 0, .25), 'black': F('#141414', .5),
  'chimney': MA('#9a5238', '#7e4430', '#a59a8a', .26, .075, .008), 'brickY': MA('#a68d5e', '#927a50', '#8a7c62', .25, .07, .007), 'brickO': MA('#dda872', '#d29c66', '#e2cba6', .28, .08, .007), 'ashlarG': MA('#a29b8e', '#8f887b', '#6d675c', 1.05, .42, .01), 'ashlarB': MA('#9d9386', '#857b6e', '#6b6358', .8, .38, .01), 'brickR': MA('#8d3f2c', '#7c3625', '#a39483', .26, .075, .008), 'brickP': MA('#7d6660', '#6f5a55', '#8d7f78', .25, .07, .006),
@@ -75,7 +75,7 @@ def split(name, d, M, proto, house=0):
         if not s.any(): continue
         fam = key if key in TEX or key in OWN else 'uber'; t = tc[s]; isx = ti[s]
         if key in ('room', 'roomLit', 'glass', 'curtain') or fam in TEX: t = np.minimum(t, 0 if key != 'curtain' else 1)
-        if key in ('rail', 'groove', 'paint', 'farglass'): t = np.minimum(t, 1)
+        if key in ('rail', 'groove', 'paint', 'paintY', 'tactile', 'farglass'): t = np.minimum(t, 1)
         pal = np.array([row(key, i) for i in range(4)], np.uint16)[(isx * 7919 + 13) % 4] if key in ('room', 'curtain') else np.full(len(t), row(key) if fam == 'uber' else 0, np.uint16)
         sel = np.repeat(s, 3); Ps, Ns = P[s], n[sel].reshape(-1, 3, 3); U = uv[sel].reshape(-1, 3, 2) if uv is not None and fam in ('dial', 'dialW', 'img:medallion.png') else None
         if proto: cell = np.zeros((len(t), 2), int)
@@ -140,7 +140,7 @@ def export(dirname, log, city):
     def write(key, l):
         nonlocal tris
         P = np.concatenate([a[0] for a in l]).reshape(-1, 3).astype(np.float32); Q = np.concatenate([a[1] for a in l]).reshape(-1, 3); p = np.repeat(np.concatenate([a[2] for a in l]), 3); U = np.concatenate([a[3] for a in l]).reshape(-1, 2).astype(np.float32) if l[0][3] is not None else None; tris += len(P) // 3
-        n8 = np.round(Q * 127).astype(np.int8); key3 = np.round(P * 2000).astype(np.int32); rec = np.zeros(len(P), [('p', np.int32, 3), ('n', np.int8, 4), ('m', np.uint32), ('u', np.float32, 2)]); rec['p'] = key3; rec['n'][:, :3] = n8; rec['m'] = p
+        n8 = np.round(Q * 127).astype(np.int8); key3 = np.round(P * 2000).astype(np.int32); rec = np.zeros(len(P), [('p', np.int32, 3), ('n', np.int8, 4), ('m', np.uint32), ('u', np.float32, 2)]); rec['p'] = key3; rec['n'][:, :3] = n8; rec['n'][:, 3] = 124; rec['m'] = p # 124: open sky, until shade.py has run
         if U is not None: rec['u'] = U
         _, first, inv = np.unique(rec.view(f'V{rec.itemsize}').ravel(), return_index=True, return_inverse=True); h = dict(fam=key[0], cls=key[1], house=key[3], nv=len(first), ni=len(inv), uv=U is not None, at=f.tell()); f.write(P[first].tobytes()); f.write(rec['n'][first].tobytes()); f.write(p[first].astype(np.uint32).tobytes())
         if U is not None: f.write(U[first].tobytes())

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Sávfelmérés</title>
+<!-- Development only: aerial tiles (viewed live, never stored) under the OSM centrelines, for counting lanes. /tools/survey.html?x,y,metresHigh[,rotation] -->
+<style>body{margin:0;overflow:hidden;background:#222}img,svg{position:absolute}text{font:bold 11px sans-serif;paint-order:stroke;stroke:#000;stroke-width:3px;fill:#ff0}</style><div id="m"></div>
+<script type="module">
+const [X, Y, H, clean] = location.search.slice(1).split(',').map(Number), W = innerWidth, V = innerHeight, S = V / H, LA = 47.5315, LO = 21.6245, KX = 111320 * Math.cos(LA * Math.PI / 180), KY = 111195, Z = +(new URLSearchParams(location.hash.slice(1)).get("z") ?? 18), N = 2 ** Z, m = document.getElementById('m')
+const px = (x, y) => [W / 2 + (x - X) * S, V / 2 - (y - Y) * S], lon = (t) => t / N * 360 - 180, lat = (t) => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / N))) * 180 / Math.PI
+const tx = (x) => ((LO + x / KX) + 180) / 360 * N, ty = (y) => { const a = (LA + y / KY) * Math.PI / 180; return (1 - Math.asinh(Math.tan(a)) / Math.PI) / 2 * N }
+for (let i = Math.floor(tx(X - W / 2 / S)); i <= tx(X + W / 2 / S); i++) for (let j = Math.floor(ty(Y + V / 2 / S)); j <= ty(Y - V / 2 / S); j++) {
+  const a = px((lon(i) - LO) * KX, (lat(j) - LA) * KY), b = px((lon(i + 1) - LO) * KX, (lat(j + 1) - LA) * KY), o = new Image(); o.src = `https://server.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/${Z}/${j}/${i}`; o.style.cssText = `left:${a[0]}px;top:${a[1]}px;width:${b[0] - a[0] + .5}px;height:${b[1] - a[1] + .5}px`; m.append(o)
+}
+const D = (await (await fetch('/data/osm-extract.json')).json()).elements; let s = ''
+if (!clean) for (const e of D) { const t = e.tags ?? {}; if (e.type !== 'way' || !/tertiary|residential|living|service/.test(t.highway ?? '') || !e.geometry) continue; const p = e.geometry.map((g) => px((g.lon - LO) * KX, (g.lat - LA) * KY)); s += `<polyline points="${p.join(' ')}" fill="none" stroke="${t.highway === 'service' ? '#0ff' : '#f0f'}" stroke-width="1"/>`; if (t.highway !== 'service') { const q = p[p.length >> 1], r = p[(p.length >> 1) - 1] ?? q; s += `<text x="${(q[0] + r[0]) / 2}" y="${(q[1] + r[1]) / 2}">${e.id}</text>` } }
+m.insertAdjacentHTML('beforeend', `<svg width="${W}" height="${V}">${s}<path d="M20 ${V - 20}h${10 * S}" stroke="#fff" stroke-width="5"/><text x="20" y="${V - 28}">10 m</text></svg>`)
+</script>

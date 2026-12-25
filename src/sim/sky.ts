@@ -31,7 +31,7 @@ const dome = (map: THREE.Texture, top: number, gain: number, haze: number, sat: 
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { azimuth: { value: 0 }, map: { value: map }, top: { value: top }, gain: { value: gain }, haze: { value: haze }, sat: { value: sat }, hc: { value: new THREE.Color('#c3d2e0') }, tint: { value: new THREE.Color('#ffffff') }, soft: { value: 0 } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
-    fragmentShader: `uniform sampler2D map;uniform float azimuth,top,gain,haze,sat,soft;uniform vec3 hc,tint;varying vec3 d;void main(){vec3 n=normalize(d);float u=(atan(n.z,n.x)+azimuth+${ROT.toFixed(5)})/6.2831853+.5;float r=.5-asin(clamp(n.y,-1.,1.))/3.14159265;vec3 c=texture2D(map,vec2(u,1.-min(r/top,.999))).rgb;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,sat);c=mix(c,vec3(.3),soft)*gain;c=mix(c,hc*gain,haze*exp(-max(n.y,0.)*9.))*tint;gl_FragColor=vec4(c,1.);}`,
+    fragmentShader: `uniform sampler2D map;uniform float azimuth,top,gain,haze,sat,soft;uniform vec3 hc,tint;varying vec3 d;void main(){vec3 n=normalize(d);float u=(atan(n.z,n.x)+azimuth+${ROT.toFixed(5)})/6.2831853+.5;float r=.5-asin(clamp(n.y,-1.,1.))/3.14159265;vec3 c=texture2D(map,vec2(u,1.-min(r/top,.999))).rgb;c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,sat);c=mix(c,vec3(.3),soft)*gain;c=mix(c,hc*gain,haze*exp(-max(n.y,0.)*9.))*tint;gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   })
   const o = new THREE.Mesh(new THREE.SphereGeometry(2600, 48, 32), m); o.frustumCulled = false; o.renderOrder = -10; return o
 }

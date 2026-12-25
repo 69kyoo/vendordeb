@@ -16,14 +16,16 @@ transformed.x+=(sin(uT*1.1+ph+position.y*.12)*.6+sin(uT*2.9+position.x*1.3+ph)*.
 transformed.z+=(cos(uT*.9+ph*1.7+position.y*.1)*.6+sin(uT*3.3+position.z*1.1)*.4)*amp;`
 /** Leaf cards: wind sway, soft normals, light shining through the leaves. */
 function leafMaterial(map: THREE.Texture, color: string, amp: string, translucency = 0.5) {
-  const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 1.95 })
+  const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 })
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = shared.time
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND.replace('WINDAMP', amp)}`)
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS>0
-{float bk=saturate(-dot(normal,directionalLights[0].direction));reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(.95,1.,.35)*bk*${(translucency * 0.32).toFixed(3)};}
+{float bk=saturate(-dot(normal,directionalLights[0].direction));reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(.95,1.,.35)*bk*${(translucency * 0.32).toFixed(3)};
+// light that has already gone through or bounced off other leaves
+reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*vec3(1.75,1.7,1.45)+directionalLights[0].color*diffuseColor.rgb*vec3(.05,.06,.02);}
 #endif`)
   }
   m.customProgramCacheKey = () => `leaf${amp}${translucency}`
@@ -42,7 +44,9 @@ function shapeCrown(leaves: THREE.BufferGeometry, branches: THREE.BufferGeometry
   for (const g of [leaves, branches]) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = lift(q.getY(i)), t = y / h, f = t < 0.12 ? 1 + (at(0.12) - 1) * Math.max(0, t / 0.12) ** 2 : at(t); q.setXYZ(i, q.getX(i) * f, y, q.getZ(i) * f) } q.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere() }
 }
 interface Lod { branch: THREE.InstancedMesh; leaves: THREE.InstancedMesh }
-interface Species { lods: Lod[]; height: number; items: { m: THREE.Matrix4; x: number; z: number; c: THREE.Color }[] }
+interface Item { m: THREE.Matrix4; x: number; z: number; h: number; c: THREE.Color }
+/** `sets`: the trees that each level of detail shows from here. */
+interface Species { lods: Lod[]; height: number; items: Item[]; sets: Item[][] }
 
 export class Vegetation {
   readonly group = new THREE.Group(); readonly trunks: { x: number; y: number; r: number }[] = []
@@ -50,33 +54,39 @@ export class Vegetation {
   private leafMap!: THREE.Texture; private near: number; private mid: number
   constructor(private c: CityData, private mask: GroundMask, q: Quality) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 130 }
 
+  /** Without the temporal picture the browser's own edge smoothing takes care of the leaves. */
+  quality(q: Quality) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 110; this.last.set(1e9, 0, 0); for (const m of this.cards) if (m.alphaToCoverage !== (q === 'low')) { m.alphaToCoverage = q === 'low'; m.needsUpdate = true } }
+  private cards: THREE.Material[] = [];
   /** Generates one species at a time so the loading screen can keep updating. */
   *generate(q: Quality): Generator<void> {
     const defs = [
       { preset: 'Ash Medium', seed: 11, tint: '#a9bf7c', crown: 1 }, { preset: 'Aspen Medium', seed: 4, tint: '#adc079', crown: 1 }, { preset: 'Oak Medium', seed: 21, tint: '#d3dfae', crown: 1 },
     ]
     for (let k = 0; k < defs.length; k++) {
-      const d = defs[k], trees = this.c.trees.filter((t) => t[2] === k), sp: Species = { lods: [], height: 1, items: [] }
-      for (let l = 0; l < 3; l++) {
+      const d = defs[k], trees = this.c.trees.filter((t) => t[2] === k), sp: Species = { lods: [], height: 1, items: [], sets: [] }
+      for (let l = 0; l < 4; l++) {
         const t = new Tree(); t.loadPreset(d.preset); const o = t.options as any; o.seed = d.seed
-        o.bark.type = k === 1 ? 'oak' : o.bark.type; o.leaves.type = ['ash', 'oak', 'oak'][k]; const f = l === 0 ? 1 : l === 1 ? 0.42 : 0.2
-        o.leaves.count = Math.max(2, Math.round(Math.max(o.leaves.count, 14) * 1.3 * f)); o.leaves.size *= (l === 0 ? 1.4 : l === 1 ? 2.1 : 3) * (k < 2 ? 1.5 : 1)
+        o.bark.type = k === 1 ? 'oak' : o.bark.type; o.leaves.type = ['ash', 'oak', 'oak'][k]; const f = [1, 0.42, 0.2, 0.075][l]
+        o.leaves.count = Math.max(2, Math.round(Math.max(o.leaves.count, 14) * 1.3 * f)); o.leaves.size *= [1.4, 2.1, 3, 4.8][l] * (k < 2 ? 1.5 : 1)
         o.branch.radius[0] *= 0.55; o.branch.radius[1] *= 0.8
         if (l) for (const i of [0, 1, 2, 3]) { if (o.branch.sections[i]) o.branch.sections[i] = Math.max(2, Math.round(o.branch.sections[i] / (l + 1))); if (o.branch.segments[i]) o.branch.segments[i] = Math.max(3, Math.round(o.branch.segments[i] / (l + 0.6))) }
         t.generate()
         const bm = t.branchesMesh as THREE.Mesh, lm = t.leavesMesh as THREE.Mesh, src = lm.material as THREE.MeshPhongMaterial, bs = bm.material as THREE.MeshPhongMaterial
         lm.geometry.computeBoundingBox(); if (k < 2) shapeCrown(lm.geometry, bm.geometry, lm.geometry.boundingBox!.max.y); const bb = lm.geometry.boundingBox!; if (l === 0) { sp.height = bb.max.y; if (k === 0) this.leafMap = src.map! }
+        if (l === 3) { const i = bm.geometry.index!; bm.geometry.setIndex([...i.array].slice(0, Math.ceil(i.count / 12) * 3)) } // trunk and thick limbs come first
         // spherical normals give the crown a soft, volumetric shading
         const p = lm.geometry.attributes.position, n = lm.geometry.attributes.normal, cy = (bb.min.y + bb.max.y) * 0.45, v = new THREE.Vector3(), w = new THREE.Vector3()
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.y -= cy; v.normalize(); w.fromBufferAttribute(n, i); v.multiplyScalar(0.75).addScaledVector(w, 0.35).normalize(); n.setXYZ(i, v.x, v.y, v.z) }
-        const leaf = leafMaterial(src.map!, d.tint, '.012*position.y'), bark = new THREE.MeshStandardMaterial({ map: bs.map, normalMap: bs.normalMap, color: '#b3a899', roughness: 0.95 })
+        // little light reaches the middle and the underside of a crown
+        const deep = new Float32Array(p.count * 3), R = Math.max(bb.max.x, bb.max.z, 0.01); for (let i = 0; i < p.count; i++) { const y = (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1), q = Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / (R * 0.75)), v = 0.62 + 0.38 * Math.min(1, Math.max(q * q, y ** 3) * (0.72 + 0.4 * y)); deep.fill(v, i * 3, i * 3 + 3) } lm.geometry.setAttribute('color', new THREE.BufferAttribute(deep, 3))
+        const leaf = leafMaterial(src.map!, d.tint, '.012*position.y'); leaf.vertexColors = true; this.cards.push(leaf); const bark = new THREE.MeshStandardMaterial({ map: bs.map, normalMap: bs.normalMap, color: '#b3a899', roughness: 0.95 })
         const cap = Math.max(1, trees.length), branch = new THREE.InstancedMesh(bm.geometry, bark, cap), leaves = new THREE.InstancedMesh(lm.geometry, leaf, cap)
-        for (const m of [branch, leaves]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m) }
+        for (const m of [branch, leaves]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m); const seen = { n: 0 }; m.userData.seen = seen; m.onBeforeShadow = () => { m.count = m.userData.all }; m.onAfterShadow = () => { m.count = seen.n } }
         leaves.receiveShadow = l < 2; sp.lods.push({ branch, leaves }); yield
       }
       for (const [x, y, , h] of trees) {
         const r = rng(Math.round(x * 91 + y * 57)), s = (h / sp.height), wd = s * d.crown * (0.92 + r() * 0.2)
-        sp.items.push({ x, z: -y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, -0.03, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28), new THREE.Vector3(wd, s, wd)), c: new THREE.Color().setHSL(0.21 + r() * 0.05, 0.25 + r() * 0.2, 0.74 + r() * 0.16) })
+        sp.items.push({ x, z: -y, h, m: new THREE.Matrix4().compose(new THREE.Vector3(x, -0.03, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28), new THREE.Vector3(wd, s, wd)), c: new THREE.Color().setHSL(0.21 + r() * 0.05, 0.25 + r() * 0.2, 0.74 + r() * 0.16) })
         this.trunks.push({ x, y, r: 0.28 })
       }
       this.species.push(sp)
@@ -127,8 +137,13 @@ export class Vegetation {
     for (const [x, y, a = 0] of this.c.furniture.lampC) for (let k = 0; k < 6; k++) { const t = a + (k * Math.PI) / 3; bunch(x + Math.cos(t) * 0.74, 3.74, -y - Math.sin(t) * 0.74, 0.27, 110, 1.3) }
     for (const [x, y] of this.c.furniture.planter) bunch(x, 0.72, -y, 0.56, 420, 0.5)
     for (const h of this.c.hedges) for (let i = 0; i + 1 < h.length; i++) run(h[i], h[i + 1], 0.7, 1.1)
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    const m = leafMaterial(this.leafMap, '#ffffff', '.004'); m.vertexColors = true; m.alphaTest = 0.35; const o = new THREE.Mesh(g, m); o.castShadow = false; o.receiveShadow = true; this.group.add(boxes, o)
+    // a mesh per 40 m, so that hedges behind the viewer cost nothing
+    const cells = new Map<string, number[]>(); for (let i = 0; i < pos.length / 3; i += 6) { const k = `${Math.floor(pos[i * 3] / 40)},${Math.floor(pos[i * 3 + 2] / 40)}`; let l = cells.get(k); if (!l) cells.set(k, (l = [])); l.push(i) }
+    const m = leafMaterial(this.leafMap, '#ffffff', '.004'); m.vertexColors = true; m.alphaTest = 0.35; this.cards.push(m); this.group.add(boxes)
+    for (const l of cells.values()) {
+      const g = new THREE.BufferGeometry(); for (const [name, src, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]] as [string, number[], number][]) { const a = new Float32Array(l.length * 6 * size); l.forEach((i, k) => { for (let j = 0; j < 6 * size; j++) a[k * 6 * size + j] = src[i * size + j] }); g.setAttribute(name, new THREE.BufferAttribute(a, size)) }
+      const o = new THREE.Mesh(g, m); o.receiveShadow = true; this.group.add(o)
+    }
   }
   /** Grass blades exist only around the player and are re-scattered while walking. */
   private initGrass(q: Quality) {
@@ -153,11 +168,21 @@ export class Vegetation {
     if (p.distanceToSquared(this.last) < 36) return false
     this.last.copy(p)
     for (const s of this.species) {
-      const n = [0, 0, 0]
-      for (const t of s.items) { const d = Math.hypot(t.x - p.x, t.z - p.z), l = d < this.near ? 0 : d < this.mid ? 1 : 2, L = s.lods[l]; L.branch.setMatrixAt(n[l], t.m); L.leaves.setMatrixAt(n[l], t.m); L.leaves.setColorAt(n[l], t.c); n[l]++ }
-      s.lods.forEach((L, i) => { L.branch.count = L.leaves.count = n[i]; L.branch.instanceMatrix.needsUpdate = L.leaves.instanceMatrix.needsUpdate = true; if (L.leaves.instanceColor) L.leaves.instanceColor.needsUpdate = true })
+      s.sets = [[], [], [], []]
+      for (const t of s.items) { const d = Math.hypot(t.x - p.x, t.z - p.z); s.sets[d < this.near ? 0 : d < this.mid ? 1 : d < this.mid * 1.5 ? 2 : 3].push(t) }
     }
-    return true
+    this.fresh = true; return true
+  }
+  private frustum = new THREE.Frustum(); private view = new THREE.Matrix4(); private seenFrom = new THREE.Matrix4(); private ball = new THREE.Sphere(); private fresh = true
+  /** Puts the trees in view first in every buffer. The camera draws only those, the shadow draws all. */
+  cull(c: THREE.Camera) {
+    c.updateMatrixWorld(); this.view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (!this.fresh && this.view.equals(this.seenFrom)) return
+    this.fresh = false; this.seenFrom.copy(this.view); this.frustum.setFromProjectionMatrix(this.view)
+    for (const s of this.species) s.lods.forEach((L, l) => {
+      const all = s.sets[l] ?? []; let a = 0, b = all.length
+      for (const t of all) { this.ball.center.set(t.x, t.h / 2, t.z); this.ball.radius = t.h * 0.75; const k = this.frustum.intersectsSphere(this.ball) ? a++ : --b; L.branch.setMatrixAt(k, t.m); L.leaves.setMatrixAt(k, t.m); L.leaves.setColorAt(k, t.c) }
+      for (const m of [L.branch, L.leaves]) { m.count = m.userData.seen.n = a; m.userData.all = all.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
+    })
   }
 }
 const vh = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }

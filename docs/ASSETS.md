@@ -10,6 +10,8 @@ Everything the app ships, where it came from, its licence, and how far it can be
 
 Local frame: origin 47.5315° N, 21.6245° E, x east, y north, in metres.
 
+Lane counts: `data/lanes.json` was made for this project by counting lanes by eye on [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9), viewed live. No imagery is stored or shipped and nothing was traced from it: the street lines are OpenStreetMap's. Google imagery was used neither for counting nor for tracing. Where a street is marked `estimated` in `city.json`, its lanes are a guess from the class of the road. `shade.png` is computed by `blender/src/shade.py` from the project's own model.
+
 ## 2. Photographs used as references (Wikimedia Commons)
 
 The houses round the square were modelled by eye from these photographs: number of bays, window shapes, mouldings, colours. The photographs themselves are **not shipped**; earlier versions used them as textures.

@@ -1,0 +1,14 @@
+{
+ "_": "Lane counts where OpenStreetMap has none, counted by eye on Esri World Imagery (tools/survey.html), way by way. runs: [from metre, lanes] along the way's own direction. bay: bus bay on a side, from metre, to metre. park: side with a parking lane seen on the picture. OSM tags always win for the lane count.",
+ "24573563": {"lanes": 4}, "598484683": {"lanes": 4}, "574092224": {"lanes": 4},
+ "1179602601": {"lanes": 6}, "1009975281": {"lanes": 6}, "23069867": {"lanes": 6}, "299974025": {"lanes": 6}, "1359380888": {"lanes": 3},
+ "602735816": {"lanes": 2}, "602983942": {"lanes": 2}, "1359380890": {"lanes": 2}, "1359380892": {"lanes": 2}, "1359380885": {"lanes": 2}, "1359380887": {"lanes": 2}, "1228492554": {"lanes": 2},
+ "83897642": {"lanes": 6}, "137727879": {"lanes": 6}, "1359386478": {"lanes": 6}, "137727880": {"lanes": 1}, "24573561": {"lanes": 1}, "598484684": {"lanes": 1},
+ "135802394": {"lanes": 2}, "135802397": {"bay": ["left", 14, 54]}, "580945052": {"lanes": 2}, "1018800932": {"lanes": 2}, "1359047093": {"lanes": 2}, "598484682": {"lanes": 3},
+ "135618748": {"lanes": 2}, "382223997": {"lanes": 2}, "135618747": {"lanes": 1}, "135910173": {"lanes": 1}, "1046624472": {"lanes": 1}, "1282498804": {"lanes": 1},
+ "1282494014": {"lanes": 1}, "1282494015": {"lanes": 1}, "30980639": {"lanes": 1}, "36817812": {"lanes": 1, "park": "right"},
+ "375081667": {"runs": [[0, 4], [85, 2]]}, "375572235": {"lanes": 2}, "206628947": {"lanes": 2},
+ "29179551": {"lanes": 1, "park": "left"}, "329481600": {"lanes": 2}, "126342155": {"lanes": 2, "park": "right"}, "83689113": {"lanes": 1, "park": "left"},
+ "135806130": {"park": "left"}, "736847162": {"park": "left"},
+ "135618750": {"lanes": 2}, "206801963": {"lanes": 2}, "206801967": {"lanes": 2}, "220012826": {"lanes": 2}, "507240563": {"lanes": 2}, "1133995851": {"lanes": 2}, "370710790": {"lanes": 2}
+}

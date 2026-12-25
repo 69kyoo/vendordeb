@@ -68,6 +68,7 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/App.tsx`, `src/landing`, `src/ui` | main menu, loading screen, HUD, radar and map (both drawn by `atlas.ts` from the OpenStreetMap plan), pause, credits, interface sounds (synthesised in `sfx.ts`) |
 | `src/sim/game.ts`, `gates.ts` | landmarks, timed routes, medals, saved progress (in the browser's local storage), light gates |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
+| `src/sim/temporal.ts`, `sunshadow.ts` | draws fewer pixels and rebuilds the full picture from the last frames, holds 60 frames per second, tone curve; the city's shadow, renewed piece by piece |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
 | `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |
 | `src/sim/audio.ts`, `interact.ts` | sound layers, things to use and read about |
@@ -75,6 +76,10 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/sim/world/` | also vegetation, birds, fountain jets |
 | `blender/` | scripts that build the map in Blender; see [blender/README.md](blender/README.md) |
 | `tools/` | scripts that generated the files in `public/` (Python and Node; only needed to rebuild the data) |
+
+## Roads
+
+The number of lanes comes from OpenStreetMap where it is tagged. The rest was counted by eye on aerial imagery and written into `data/lanes.json`; short side streets that could not be counted are estimated. `roads` in `public/data/city.json` says which is which for every street (`src`: `osm`, `imagery`, `estimated`). `tools/roads.py` turns lanes into carriageways, markings and arrows, `python tools/plan.py out.png x y metres` draws the result for checking, and `tools/survey.html` (dev server only) shows the aerial view under the street lines.
 
 ## Licence notes
 
