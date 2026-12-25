@@ -14,6 +14,13 @@ export const SKIES: Record<SkyName, Sky> = {
   // blue hour: the church floodlit in amber under a deep blue, cloudy sky
   night: { az: 150, el: 44, color: '#8fb0ff', sun: 0.35, env: 0.1, exposure: 1.3, fog: '#16264a', density: 0.0022, gain: 0.95, sat: 0.12, hc: '#8fb4ff', haze: 0.5, glow: 4.5, tint: '#4a78d2', soft: 0.32, hemi: 0.42, flood: 0.92 },
 }
+/** The menu's hour: the floodlit church under a deep blue sky. The sun already stands where it does by day, so neither the clouds nor the shadows move when day breaks. */
+export const DUSK: Sky = { ...SKIES.night, az: SKIES.day.az, el: SKIES.day.el, density: 0.003, exposure: 1.45, hemi: 0.6 }
+const DAWN: Sky = { ...DUSK, color: '#ff9d57', sun: 3.4, env: 0.55, exposure: 1.1, fog: '#c99a83', density: 0.0024, gain: 0.95, sat: 0.55, hc: '#ffb98a', haze: 0.95, glow: 2.2, tint: '#ffd2b4', soft: 0.12, hemi: 0.18, flood: 0.6 }
+const c0 = new THREE.Color(), c1 = new THREE.Color()
+export function mixSky(a: Sky, b: Sky, k: number): Sky { const o = { ...a } as Record<string, number | string>, q = b as unknown as Record<string, number | string>; for (const n in o) { const v = o[n]; o[n] = typeof v === 'number' ? v + ((q[n] as number) - v) * k : `#${c0.set(v).lerp(c1.set(q[n] as string), k).getHexString()}` } return o as unknown as Sky }
+/** From the menu's blue hour (0) over a red dawn to the given day (1). */
+export const daybreak = (day: Sky, k: number) => (k < 0.45 ? mixSky(DUSK, { ...DAWN, az: day.az, el: day.el }, k / 0.45) : mixSky({ ...DAWN, az: day.az, el: day.el }, day, (k - 0.45) / 0.55))
 export function aimSun(az: number, el: number) { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; SUN.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)) }
 const SHOT = Math.atan2(SUN.z, SUN.x)
 /** Turns the photographed sun to where SUN is now. */

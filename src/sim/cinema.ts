@@ -1,58 +1,34 @@
 import * as THREE from 'three'
-import type { CollisionWorld } from './collision'
-import type { Route } from './game'
-import { EYE, RADIUS, SPRINT, type Player } from './player'
+import { EYE, type Player } from './player'
 import type { P2 } from './types'
 import { churchWorld } from './world/church'
 
-const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), ease = (k: number) => k * k * (3 - 2 * k)
-export const turnTo = (a: P2, b: P2) => Math.atan2(-(b[0] - a[0]), b[1] - a[1])
-/** Camera place relative to the runner: metres ahead, to the right and above the soles. */
-type Rel = [ahead: number, right: number, up: number]
-/** One take behind the menu. The runner follows `path`; `slide` lists the points where a slide begins. The camera travels from `a` to `b`; `at` is the runner's place across the screen, -1..1, clear of the buttons. */
-export interface Take { path: P2[]; slide?: number[]; a: Rel; b: Rel; fov: number; at: number; aim?: number }
-/** Every path was run with the real movement first: open ground, one to three hedges to vault, no trees in the way. */
-export const TAKES: Take[] = [
-  { path: [[14.4, -32.9], [6.8, -21.1], [-3.7, -12.1], [-9, 8.5], [-2.5, 26]], slide: [3], a: [-3.5, 5, 2.2], b: [-3.3, 1.6, 1.4], fov: 52, at: 0.62, aim: 1.7 },
-  { path: [[28.4, -55.7], [14.2, -59.1], [-1.1, -68.4], [-21.6, -74.5], [-32.4, -84.5]], a: [3.6, -2, 0.7], b: [1.4, -2.6, 1.3], fov: 50, at: -0.62, aim: 1.2 },
-  { path: [[7.4, 14.5], [7, -3.6], [-1.7, -21.5], [-10.1, -32.7], [-18.5, -46.9]], slide: [1], a: [4.6, 1.2, 0.55], b: [6, -2.4, 1.7], fov: 50, at: 0.62, aim: 1.7 },
-  { path: [[-33.2, -71.4], [-15.2, -71.9], [1, -62.7], [16, -48.4], [30.4, -37.3]], a: [-9, -5, 7], b: [-3.3, -1.6, 1.4], fov: 54, at: -0.6, aim: 1.3 },
-  { path: [[25.8, -74.6], [17.7, -63.5], [13.1, -46.2], [2.3, -34.2], [-7.2, -18.6]], a: [-2.6, 3.6, 0.6], b: [-4.6, -1.8, 2], fov: 52, at: -0.62, aim: 1.7 },
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), ease = (k: number) => k * k * (3 - 2 * k)
+/** One point of the camera's loop: metres ahead of the figure (towards the church), to the right and up; height looked at; field of view. */
+export type Ring = [ahead: number, right: number, up: number, aim: number, fov: number]
+/** The one endless take behind the menu: a slow loop behind the figure, whose outline stands against the floodlit church: low and close, a little to the side, up on a crane, and down again. */
+export const RING: Ring[] = [
+  [-5.2, 1.4, 0.8, 2, 56], [-4.5, 2.7, 0.7, 1.9, 54], [-5.2, 3.7, 1, 2, 52], [-6.8, 4.6, 2, 2.4, 52], [-8.8, 5, 3.8, 3.2, 54],
+  [-10.6, 4.2, 5.6, 4, 54], [-11, 2.8, 6, 4.3, 54], [-9.8, 1.4, 4.2, 3.6, 55], [-7.6, 0.7, 2.2, 2.7, 56], [-6, 0.7, 1.2, 2.2, 56],
 ]
-
-/** The game plays itself behind the menu: the real player, with real movement and collisions, steered by a simple pilot. */
-export class Demo {
-  private i = -1; private next = 1; private t = 0; private len = 1; private slide = 0; private stuck = 0; private yaw = 0; private pull = 1; private fresh = true
-  private o = new THREE.Vector3(); private c = new THREE.Vector3(); private v = new THREE.Vector3(); fov = 50
-  /** Gates of light along the way, like in a timed run. */ route?: Route; gate = 1
-  constructor(private player: Player, private world: CollisionWorld, private ground: (x: number, y: number) => number, private cut: () => void, readonly takes = TAKES, first = 0) { this.i = first - 1; this.go() }
-  get take() { return this.takes[this.i] }
-  /** Starts the next take, already at full speed. */
-  go() {
-    this.i = (this.i + 1) % this.takes.length; const P = this.player, p = this.take.path, yaw = turnTo(p[0], p[1]); this.next = this.gate = 1; this.t = this.slide = this.stuck = 0; this.pull = 1; this.fresh = true; this.yaw = yaw
-    this.len = p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0) / SPRINT; this.route = { id: 'demo', name: '', text: '', points: p, par: [0, 0, 0] }
-    P.release(); P.reset(); P.place(p[0], yaw, 0); P.vel.set(-Math.sin(yaw) * SPRINT, Math.cos(yaw) * SPRINT); P.enabled = true; P.frozen = false; this.cut()
-  }
-  /** Before the player moves: holds the same keys a person would. False when the take is over. */
-  steer(dt: number) {
-    const P = this.player, T = this.take, p = T.path; this.t += dt; P.release(); P.stamina = 1; P.tired = false; P.running = true
-    let g = p[this.next]; if (Math.hypot(g[0] - P.pos[0], g[1] - P.pos[1]) < 2.6) { if (T.slide?.includes(this.next)) this.slide = 0.95; this.next++; this.gate = Math.min(this.next, p.length - 1) }
-    this.stuck = P.speed < 1.5 && this.t > 0.5 ? this.stuck + dt : 0; if (this.next >= p.length || this.stuck > 0.7) return false
-    g = p[this.next]; const want = turnTo(P.pos, g), off = wrap(want - P.yaw); P.look(P.yaw + clamp(off, -3.4 * dt, 3.4 * dt), 0)
-    P.hold('forward'); P.hold('sprint'); this.slide = Math.max(0, this.slide - dt); if (this.slide > 0) P.hold('crouch')
-    if (P.grounded && this.slide <= 0 && this.world.vault(P.pos, -Math.sin(P.yaw), Math.cos(P.yaw), 0.8 + P.speed * 0.13, RADIUS)) P.hold('jump')
-    return true
-  }
-  /** After the player moved. */
-  film(cam: THREE.PerspectiveCamera, dt: number, time: number) {
-    const P = this.player, T = this.take, k = ease(clamp(this.t / this.len, 0, 1)), r = (i: number) => T.a[i] + (T.b[i] - T.a[i]) * k, [x, y] = P.pos
-    if (P.speed > 1) this.yaw += wrap(Math.atan2(-P.vel.x, P.vel.y) - this.yaw) * damp(2.4, dt)
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = r(0), g = r(1), dx = -s * f + c * g, dy = c * f + s * g, l = Math.hypot(dx, dy)
-    let q = 1; if (l > 0.5 && r(2) < 6) q = clamp((this.world.sight(x, y, dx / l, dy / l, l + 0.5) - 0.5) / l, 0.3, 1); this.pull = this.fresh || q < this.pull ? q : this.pull + (q - this.pull) * damp(2.5, dt)
-    const h = this.ground(x, y); this.o.set(x + dx * this.pull, Math.max(h + r(2), this.ground(x + dx * this.pull, y + dy * this.pull) + 0.35), -(y + dy * this.pull)); this.c.set(x, h + (T.aim ?? 1.05) + (P.level - h) * 0.4, -y)
-    // the height follows slowly, so a vault is seen as a movement of the runner and not of the camera
-    if (this.fresh) { cam.position.copy(this.o); this.fresh = false } else { cam.position.x = this.o.x; cam.position.z = this.o.z; cam.position.y += (this.o.y - cam.position.y) * damp(5, dt) }
-    cam.position.y += Math.sin(time * 2.1) * 0.004; cam.up.set(0, 1, 0); cam.lookAt(this.c); const half = Math.atan(Math.tan((T.fov * Math.PI) / 360) * cam.aspect); cam.rotateOnWorldAxis(this.v.set(0, 1, 0), Math.atan(T.at * Math.tan(half))); this.fov = T.fov
+/** Seconds for one round, and the figure's place across the screen, -1..1, clear of the buttons. */
+export const ROUND = 66, SIDE = -0.64
+/** Uniform cubic B-spline through the ring: position, speed and acceleration are all continuous, so no key can be felt. */
+export function ringAt(t: number, out: Ring = [0, 0, 0, 0, 0]): Ring {
+  const n = RING.length, s = (((t / ROUND) % 1) + 1) % 1 * n, i = Math.floor(s), u = s - i, w = [(1 - u) ** 3, 3 * u ** 3 - 6 * u * u + 4, -3 * u ** 3 + 3 * u * u + 3 * u + 1, u ** 3]
+  for (let k = 0; k < 5; k++) out[k] = w.reduce((a, q, j) => a + (q * RING[(i + j + n - 1) % n][k]) / 6, 0); return out
+}
+/** The living picture behind the menu: the figure stands on the start line, breathes and looks around; the camera never stops and never cuts. */
+export class Vigil {
+  t = 0; fov = RING[0][4]; /** Of the camera, metres per second: the arrival carries it on. */ readonly speed = new THREE.Vector3()
+  private r: Ring = [0, 0, 0, 0, 0]; private was = new THREE.Vector3(); private up = new THREE.Vector3(0, 1, 0); private fresh = true
+  constructor(private player: Player, private ground: (x: number, y: number) => number, private start: P2, private yaw: number) { player.release(); player.reset(); player.place(start, yaw, 0.12); player.enabled = false }
+  /** Before the player moves: the gaze wanders over the towers and the square, never so far that the feet have to follow. */
+  steer(dt: number) { this.t += dt; const t = this.t; this.player.look(this.yaw + 0.34 * Math.sin(t * 0.23) + 0.2 * Math.sin(t * 0.37 + 1), 0.12 + 0.14 * Math.sin(t * 0.19 + 0.6)) }
+  film(cam: THREE.PerspectiveCamera, dt: number) {
+    const [f, r, up, aim, fov] = ringAt(this.t, this.r), s = Math.sin(this.yaw), c = Math.cos(this.yaw), [x0, y0] = this.start, x = x0 - s * f + c * r, y = y0 + c * f + s * r, h = this.ground(x0, y0)
+    cam.position.set(x, h + up, -y); cam.up.copy(this.up); cam.lookAt(x0, h + aim, -y0); const half = Math.atan(Math.tan((fov * Math.PI) / 360) * cam.aspect); cam.rotateOnWorldAxis(this.up, Math.atan(SIDE * Math.tan(half))); this.fov = fov
+    if (!this.fresh && dt > 0) this.speed.copy(cam.position).sub(this.was).divideScalar(dt); this.was.copy(cam.position); this.fresh = false
   }
 }
 
@@ -74,7 +50,9 @@ export class Arrival {
     const s = Math.sin(yaw), c = Math.cos(yaw), me = (f: number, r: number, h: number) => new THREE.Vector3(start[0] - s * f + c * r, h, -(start[1] + c * f + s * r)), p0 = cam.position.clone(), mid = p0.clone().lerp(at(30, 0, 0), 0.35).setY(38)
     this.K = [
       { t: 0, p: p0, look: p0.clone().addScaledVector(d, 30), fov: cam.fov },
-      { t: 1.5, p: mid, look: at(0, -4, 44), fov: 62 },
+      // first up over the figure's other side, away from the lamp posts beside the start line
+      { t: 0.95, p: me(-7, -5, 17), look: at(0, 0, 30), fov: 58 },
+      { t: 2, p: mid, look: at(0, -4, 44), fov: 62 },
       { t: 3.1, p: at(44, -34, 82), look: at(0, -6, 48), fov: 66 },
       { t: 4.5, p: at(6, -62, 76), look: at(0, 4, 42), fov: 62 },
       { t: 5.9, p: at(0, -8, 46), look: at(1, 40, 6), fov: 74 },

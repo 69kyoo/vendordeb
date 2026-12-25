@@ -5,7 +5,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
 import { SHOTS } from '../data-audio'
 import { Ambience } from './audio'
-import { Arrival, ARRIVAL, Demo } from './cinema'
+import { Arrival, ARRIVAL, Vigil } from './cinema'
 import { Body } from './body'
 import { addSolids, CollisionWorld } from './collision'
 import { inPolygon, segDist, smoothLine } from './geo'
@@ -16,7 +16,7 @@ import { GroundMask } from './mask'
 import { createMaterials, shared } from './materials'
 import { Player } from './player'
 import { BODY_LAYER, bodyLight, patchShadows } from './shadow'
-import { aimSun, applySky, createSky, SUN, type Sky } from './sky'
+import { aimSun, applySky, createSky, daybreak, SKIES, SUN, type Sky } from './sky'
 import { Trainer } from './trainer'
 import { createTiles, tilesEnabled } from './tiles'
 import { churchWorld } from './world/church'
@@ -37,7 +37,7 @@ export class Simulator {
   readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; trainer!: Trainer; readonly gates = new Gates()
   private composer?: EffectComposer; private ao?: any; private smaa?: SMAAPass; private sun = new THREE.DirectionalLight('#fff0d8', 3.7); private shadowAt = new THREE.Vector3(1e9, 0, 0)
   private city!: CityData; private mask!: GroundMask; private town!: TownMap; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
-  private intro?: { fly: Arrival; done: () => void }; private demo?: Demo; private take = 0; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
+  private intro?: { fly: Arrival; done: () => void }; private demo?: Vigil; /** How far day has broken since the menu, 0..1. */ private dawn = 1; private dawning = 0; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
   constructor(private host: HTMLElement, private settings: Settings, private hooks: Hooks) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: settings.quality === 'low', powerPreference: 'high-performance' }))
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; patchShadows(); this.camera.layers.enable(BODY_LAYER); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.info.autoReset = false
@@ -60,7 +60,7 @@ export class Simulator {
   restart() { if (this.game.mode !== 'free') this.game.leave(); this.home() }
   /** Puts the player on the start line of a timed run and begins the countdown. */
   startRun(id: string) {
-    this.stopDemo(); const r = this.game.start(id); if (!r) return; const [a, b] = r.points; this.home(); this.player.place(a, Math.atan2(a[0] - b[0], b[1] - a[1]), 0.02); this.player.frozen = true
+    this.stopDemo(); this.breakDay(1.6); const r = this.game.start(id); if (!r) return; const [a, b] = r.points; this.home(); this.player.place(a, Math.atan2(a[0] - b[0], b[1] - a[1]), 0.02); this.player.frozen = true
   }
   leaveRun() { this.player.frozen = false; this.game.leave() }
   /** What the radar and the on-screen marker need, read once per frame. */
@@ -75,9 +75,13 @@ export class Simulator {
   private dome!: THREE.Mesh; /** Always in the scene, so that nightfall needs no new shaders. */ private hemi = new THREE.HemisphereLight('#4f7dff', '#26304a', 0)
   /** Time of day and haze, for the trainer. */
   sky(k: Sky, fog: number) {
-    aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; this.hemi.intensity = k.hemi
-    const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.redraw()
+    const moved = Math.abs(this.sunAt[0] - k.az) + Math.abs(this.sunAt[1] - k.el) > 0.01; this.sunAt = [k.az, k.el]; aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; this.hemi.intensity = k.hemi
+    const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; if (moved) this.redraw()
   }
+  private sunAt = [SKIES.day.az, SKIES.day.el]
+  /** Ends the menu's blue hour within the given seconds. */
+  private breakDay(s: number) { if (this.dawn < 1) { if (s > 0) this.dawning = 1 / s; else this.day(1) } }
+  private day(k: number) { const T = this.trainer.state; this.dawn = k; if (k >= 1) this.dawning = 0; this.sky(k >= 1 ? SKIES[T.sky] : daybreak(SKIES[T.sky], k), T.fog) }
   /** What the trainer switches on and off. Shadows are faded instead of removed, so no shader has to be compiled again. */
   layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean) {
     if (k === 'houses') this.town.houses.visible = on; else if (k === 'trees') this.veg.group.visible = on; else if (k === 'birds') this.birds.group.visible = on; else if (k === 'shadows') this.sun.shadow.intensity = this.me.light.shadow.intensity = +on; else { this.town.full = on; this.town.refresh() } this.redraw()
@@ -147,9 +151,9 @@ export class Simulator {
     this.resting = true; cancelAnimationFrame(this.raf); this.raf = 0; this.player.enabled = false; this.audio.hidden(true); const I = this.intro; this.intro = undefined; I?.done()
     if (this.walk) { this.game.walked(this.walk); this.walk = 0 } this.game.leave(); this.trainer.clear(); this.home(); this.walked = 0; this.setDrag(false); this.showcase()
   }
-  /** The live picture behind the menu. With reduced motion it is a still view of the square. */
+  /** The live picture behind the menu, at blue hour. With reduced motion it is a still view of the square. */
   showcase() {
-    if (!this.still()) this.demo = new Demo(this.player, this.world, this.ground, () => { this.body?.snap(); this.redraw() }, undefined, this.take++); this.start()
+    this.day(0); this.dawning = 0; if (!this.still()) { this.demo = new Vigil(this.player, this.ground, START, START_YAW); this.body?.snap(); this.redraw() } this.start()
   }
   private still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   private stopDemo() { if (!this.demo) return; this.demo = undefined; this.player.release(); this.player.enabled = false }
@@ -177,10 +181,10 @@ export class Simulator {
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h); this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block'; this.composer?.setPixelRatio(ratio); this.composer?.setSize(w, h)
   }
   start() { cancelAnimationFrame(this.raf); this.last = performance.now(); this.acc = this.frames = 0; const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000)); this.last = t; this.render(dt); this.measure(dt) }; this.raf = requestAnimationFrame(loop) }
-  /** The flight from the menu's picture into the player's eyes. The runner of the menu is swapped for the player while the camera is high up. */
+  /** The flight from the menu's picture into the player's eyes. The figure of the menu becomes the player while the camera is high up, and day breaks on the way. */
   playIntro() {
-    if (this.still()) { this.stopDemo(); this.home(); this.player.enabled = true; return Promise.resolve() }
-    if (!this.demo) this.player.enabled = false; const v = this.demo ? new THREE.Vector3(this.player.vel.x, 0, -this.player.vel.y) : undefined; this.hooks.event({ type: 'rise' })
+    if (this.still()) { this.stopDemo(); this.breakDay(0); this.home(); this.player.enabled = true; return Promise.resolve() }
+    if (!this.demo) this.player.enabled = false; const v = this.demo?.speed.clone(); this.breakDay(ARRIVAL.dive + 1.4); this.hooks.event({ type: 'rise' })
     return new Promise<void>((done) => { this.intro = { fly: new Arrival(this.camera, START, START_YAW, v), done } })
   }
   skipIntro() { if (this.intro && this.intro.fly.t > 0.4) this.intro.fly.t = ARRIVAL.end }
@@ -188,9 +192,9 @@ export class Simulator {
   private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.draw(dt) }
   private draw(dt: number) { this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
   private tick(dt: number) {
-    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.demo) { if (!this.demo.steer(dt) && !this.intro) this.demo.go() } else if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
-    const D = this.demo; if (D) this.gates.update(D.route, D.gate, !this.intro, dt, this.time); else this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time)
-    if (this.body) { this.body.update(P, dt); this.body.group.visible = T.state.body; this.body.face(Boolean(D || this.intro) || T.state.view !== 'first'); this.me.follow(this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt, this.time); else T.view(this.camera, dt)
+    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
+    const D = this.demo; this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time)
+    if (this.body) { this.body.update(P, dt); this.body.group.visible = T.state.body; this.body.face(Boolean(D || this.intro) || T.state.view !== 'first'); this.me.follow(this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt); else T.view(this.camera, dt)
     const fov = this.intro ? this.intro.fly.fov : D ? D.fov : this.wide + P.kick + T.state.fov; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p); this.town.update(p)
     if (Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z) > 14) { this.shadowAt.copy(p); this.updateShadow(p) }
@@ -210,7 +214,7 @@ export class Simulator {
     if (this.demo && was >= ARRIVAL.swap) { this.stopDemo(); this.body?.snap(); if (I.fly.done) this.home(); else { this.player.reset(); this.player.place(START, START_YAW, START_PITCH) } }
     const left = I.fly.film(this.camera, dt), t = I.fly.t; if (was < ARRIVAL.dive && t >= ARRIVAL.dive) this.hooks.event({ type: 'dive' })
     if (left < 0.8 && t > ARRIVAL.swap && this.body) this.body.group.visible = false
-    if (I.fly.done) { this.intro = undefined; this.player.enabled = true; this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.event({ type: 'enter' }); I.done() }
+    if (I.fly.done) { this.intro = undefined; this.breakDay(0); this.player.enabled = true; this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.event({ type: 'enter' }); I.done() }
   }
   private updateShadow(p: THREE.Vector3) {
     const s = this.sun, half = PROFILE[this.settings.quality].half, f = new THREE.Vector3(); this.camera.getWorldDirection(f); s.target.position.set(p.x + f.x * half * 0.25, 0, p.z + f.z * half * 0.25)

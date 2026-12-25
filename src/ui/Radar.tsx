@@ -1,64 +1,30 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Simulator } from '../sim/Simulator'
 import type { GameView } from '../sim/game'
-import type { CityData, P2 } from '../sim/types'
-const S = 3, X0 = -345, Y1 = 345, W = 690, H = 760
-let plan: { city: CityData; c: HTMLCanvasElement } | undefined
-/** The city plan, drawn once from the same map data that the 3D city is built from. */
-function drawn(city: CityData) {
-  if (plan?.city === city) return plan.c
-  const c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d')!; g.fillStyle = '#23252c'; g.fillRect(0, 0, c.width, c.height)
-  const path = (rings: P2[][]) => { g.beginPath(); for (const r of rings) { r.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, (x - X0) * S, (Y1 - y) * S)); g.closePath() } }, fill = (polys: P2[][][] | undefined, col: string) => { g.fillStyle = col; for (const p of polys ?? []) { path(p); g.fill('evenodd') } }
-  const R = city.regions; fill(R.grass, '#4c7a3d'); fill(R.road, '#3d4048'); fill(R.lane, '#363941'); fill(R.foot, '#50545e'); fill(R.walk, '#50545e'); fill(R.square, '#747781'); fill(R.tram, '#8a8d96'); fill(R.water, '#5fa3b8')
-  g.strokeStyle = '#c5c8d0'; g.lineWidth = 0.5 * S; for (const l of city.tracks) { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, (x - X0) * S, (Y1 - y) * S)); g.stroke() }
-  g.lineWidth = 0.35 * S; g.strokeStyle = '#1c1e24'; for (const b of city.buildings) { path([b.p, ...(b.holes ?? [])]); g.fillStyle = '#9a9489'; g.fill('evenodd'); g.stroke() }
-  for (const p of [city.church, city.kistemplom]) { path([p]); g.fillStyle = '#f2d98a'; g.fill(); g.stroke() }
-  plan = { city, c }; return c
-}
-const mark = (g: CanvasRenderingContext2D, x: number, y: number, r: number, on: boolean, col = '#ffb21a') => { g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.beginPath(); g.rect(-r, -r, 2 * r, 2 * r); g.fillStyle = on ? col : '#1c1e24'; g.fill(); g.lineWidth = r * 0.5; g.strokeStyle = on ? '#1c1e24' : col; g.stroke(); g.restore() }
-const arrow = (g: CanvasRenderingContext2D, k: number) => { g.beginPath(); g.moveTo(0, -1.25 * k); g.lineTo(0.85 * k, k); g.lineTo(0, 0.5 * k); g.lineTo(-0.85 * k, k); g.closePath(); g.fillStyle = '#fff'; g.strokeStyle = '#1c1e24'; g.lineWidth = k * 0.28; g.stroke(); g.fill() }
-type Props = { sim: RefObject<Simulator | null>; game: GameView }
+import type { P2 } from '../sim/types'
+import { arrow, bitmap, blip, gate, INK, PAPER, route, TILE } from './atlas'
 
-export function Radar({ sim, game }: Props) {
+/** The map in the corner: turns with the runner, who stands a little below the middle so that more is seen of what lies ahead. */
+export function Radar({ sim, game }: { sim: RefObject<Simulator | null>; game: GameView }) {
   const ref = useRef<HTMLCanvasElement>(null), live = useRef(game); live.current = game
   useEffect(() => {
-    let raf = 0; const c = ref.current!, g = c.getContext('2d')!
+    let raf = 0, reach = 0; const c = ref.current!, g = c.getContext('2d')!
     const loop = () => {
       raf = requestAnimationFrame(loop); const s = sim.current; if (!s?.map) return
-      const d = Math.min(2, devicePixelRatio), w = c.clientWidth; if (!w) return; const n = Math.round(w * d); if (c.width !== n) c.width = c.height = n
-      const v = s.view(), G = live.current, half = n / 2, z = n / (92 + 4.5 * Math.min(8, v.speed)), at = (x: number, y: number): P2 => { const dx = (x - v.x) * z, dy = -(y - v.y) * z, C = Math.cos(v.yaw), D = Math.sin(v.yaw); return [half + dx * C - dy * D, half + dx * D + dy * C] }
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, n, n); g.save(); g.beginPath(); g.arc(half, half, half, 0, 7); g.clip(); g.fillStyle = '#23252c'; g.fillRect(0, 0, n, n)
-      g.translate(half, half); g.rotate(v.yaw); g.scale(z / S, z / S); g.drawImage(drawn(s.map), -(v.x - X0) * S, -(Y1 - v.y) * S); g.restore()
-      const route = G.mode === 'count' || G.mode === 'run' ? s.game.route : undefined, r = n * 0.03, rim = half - r * 2
-      const pin = (x: number, y: number, on: boolean, always = false, k = 1) => { let [a, b] = at(x, y); const u = a - half, q = b - half, l = Math.hypot(u, q); if (l > rim) { if (!always) return; a = half + (u / l) * rim; b = half + (q / l) * rim } mark(g, a, b, r * k, on) }
-      if (route) { g.beginPath(); g.moveTo(half, half); g.strokeStyle = 'rgb(255 178 26 / .75)'; g.lineWidth = r * 0.5; g.save(); g.arc(half, half, half, 0, 7); g.restore(); g.beginPath(); g.moveTo(half, half); route.points.slice(G.next, G.next + 3).forEach((p) => g.lineTo(...at(...p))); g.save(); const clip = new Path2D(); clip.arc(half, half, half, 0, 7); g.clip(clip); g.stroke(); g.restore(); route.points.slice(G.next, G.next + 3).forEach((p, i) => pin(p[0], p[1], i === 0, i === 0, i ? 0.7 : 1.1)) }
-      else { for (const l of s.places) pin(l.x, l.y, G.found.includes(l.id), false, 0.85); if (v.target) pin(v.target.x, v.target.y, false, true) }
-      const N = at(v.x, v.y + 1), nx = N[0] - half, ny = N[1] - half, nl = Math.hypot(nx, ny) || 1; g.fillStyle = '#f4f0e4'; g.font = `700 ${Math.round(n * 0.075)}px 'Archivo Variable', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('É', half + (nx / nl) * (half - r * 1.9), half + (ny / nl) * (half - r * 1.9))
-      g.save(); g.translate(half, half); arrow(g, n * 0.042); g.restore()
+      const d = Math.min(2, devicePixelRatio), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (!w || !h) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
+      const v = s.view(), G = live.current, want = 118 + 6 * Math.min(8, v.speed); reach += (want - reach) * (reach ? 0.06 : 1)
+      const z = w / reach, ox = w / 2, oy = h * 0.62, C = Math.cos(v.yaw), D = Math.sin(v.yaw), at = (x: number, y: number): P2 => { const dx = (x - v.x) * z, dy = -(y - v.y) * z; return [ox + dx * C - dy * D, oy + dx * D + dy * C] }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = PAPER.land; g.fillRect(0, 0, w, h); g.save(); g.translate(ox, oy); g.rotate(v.yaw); g.scale(z / TILE.s, z / TILE.s); g.drawImage(bitmap(s.map), -(v.x - TILE.x0) * TILE.s, -(TILE.y1 - v.y) * TILE.s); g.restore()
+      const r = h * 0.062, m = r * 1.5
+      /** Slides a point along the line to the runner until it is inside the frame. */
+      const rim = ([a, b]: P2): [P2, boolean] => { const p = a - ox, q = b - oy, k = Math.min(1, p ? (p > 0 ? w - m - ox : ox - m) / Math.abs(p) : 1, q ? (q > 0 ? h - m - oy : oy - m) / Math.abs(q) : 1); return [[ox + p * k, oy + q * k], k < 1] }
+      const R = G.mode === 'count' || G.mode === 'run' ? s.game.route : undefined
+      if (R) { const next = R.points.slice(G.next, G.next + 3); route(g, [[ox, oy] as P2, ...next.map((p) => at(...p))], r * 0.5); next.map((p, i) => [rim(at(...p)), i] as const).reverse().forEach(([[p, off], i]) => { if (!off || !i) gate(g, ...p, r * (i ? 0.85 : 1.1), G.next + i, !i) }) }
+      else for (const l of s.places) { const goal = v.target?.x === l.x && v.target.y === l.y, [p, off] = rim(at(l.x, l.y)); if (!off || goal) blip(g, ...p, r, l.id, G.found.includes(l.id)) }
+      const [n] = rim(at(v.x, v.y + 1e4)); g.beginPath(); g.arc(...n, r * 0.82, 0, 7); g.fillStyle = INK; g.fill(); g.fillStyle = '#fff'; g.font = `800 ${r * 1.15}px 'Archivo Variable', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('É', n[0], n[1] + r * 0.06)
+      arrow(g, ox, oy, 0, h * 0.062)
     }
     raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf)
   }, [sim])
   return <canvas className="radar" ref={ref} aria-hidden="true" />
-}
-
-/** Full plan of the walkable area. The game keeps running behind it. */
-export function BigMap({ sim, game }: Props) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    let raf = 0; const c = ref.current!, g = c.getContext('2d')!
-    const loop = () => {
-      raf = requestAnimationFrame(loop); const s = sim.current; if (!s?.map) return
-      const d = Math.min(2, devicePixelRatio), h = Math.round(c.clientHeight * d), w = Math.round(c.clientWidth * d); if (!h || !w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
-      const v = s.view(), z = h / H, at = (x: number, y: number): P2 => [(x - X0) * z, (Y1 - y) * z]; g.drawImage(drawn(s.map), 0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
-      const text = (t: string, x: number, y: number, size: number, col: string) => { g.font = `650 ${size * d}px 'Archivo Variable', sans-serif`; const m = g.measureText(t).width / 2 + 6 * d; x = Math.max(m, Math.min(w - m, x)); g.lineWidth = 4 * d; g.strokeStyle = 'rgb(12 22 20 / .85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y) }
-      if (s.game.route) { g.strokeStyle = '#ffb21a'; g.lineWidth = 3 * d; g.beginPath(); s.game.route.points.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, ...at(...p))); g.stroke() }
-      for (const l of s.places) { const on = game.found.includes(l.id), [x, y] = at(l.x, l.y); mark(g, x, y, 5 * d, on); text(on ? l.name : '?', x, y + 15 * d, 13, on ? '#f4f0e4' : '#ffb21a') }
-      g.save(); g.translate(...at(v.x, v.y)); g.rotate(-v.yaw); arrow(g, 9 * d); g.restore()
-    }
-    raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf)
-  }, [sim, game])
-  return (
-    <div className="bigmap"><div className="sheet"><canvas ref={ref} style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label="A bejárható terület térképe" />
-      <div className="legend"><h2>Térkép</h2><p><b>{game.found.length}</b> / {sim.current?.places.length ?? 0} hely felfedezve</p><ul>{sim.current?.places.map((l) => <li key={l.id} data-on={game.found.includes(l.id)}>{game.found.includes(l.id) ? l.name : 'Ismeretlen hely'}</li>)}</ul><p className="note"><kbd>M</kbd> bezárás</p><p className="note">Térképadatok: © OpenStreetMap közreműködők</p></div></div></div>
-  )
 }

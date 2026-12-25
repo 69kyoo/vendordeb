@@ -27,7 +27,7 @@ npm test
 | Space | jump, or vault a hedge, flower bed or fence in front of you |
 | Left Ctrl or C | crouch, or slide when sprinting |
 | E | sit down, read about a monument |
-| M | map |
+| M | map (pauses the game): wheel zooms, dragging moves it |
 | T | restart the timed run |
 | Esc | pause menu |
 | H | show or hide the controls |
@@ -37,7 +37,7 @@ npm test
 
 The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed and see a still picture until then.
 
-The menu's background is the game itself: a pilot runs the real player, with real movement and collisions, through five takes (`TAKES` in `src/sim/cinema.ts`). Play continues from that very picture: the camera climbs over the Nagytemplom, dives between its towers, crosses the square, circles the player and ends in their eyes. Any key skips it, and with reduced motion turned on in the system both are left out.
+The menu's background is the game itself at blue hour: the player's figure stands on the start line before the floodlit Nagytemplom, and one endless camera take (`RING` in `src/sim/cinema.ts`) circles behind it without a cut. Play continues from that very picture: the title flies past the camera, day breaks (`daybreak` in `src/sim/sky.ts`) while the camera climbs over the Nagytemplom, dives between its towers, crosses the square and ends in the player's own eyes. Any key skips the flight. With reduced motion the menu shows a still view and Play cuts straight to the square.
 
 Keys can be changed under Beállítások. In a window the browser keeps Ctrl+W for itself, so use C to crouch while walking, or go full screen.
 
@@ -61,7 +61,7 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 
 | Path | Content |
 | --- | --- |
-| `src/App.tsx`, `src/landing`, `src/ui` | main menu, loading screen, HUD, radar and map, pause, credits, interface sounds (synthesised in `sfx.ts`) |
+| `src/App.tsx`, `src/landing`, `src/ui` | main menu, loading screen, HUD, radar and map (both drawn by `atlas.ts` from the OpenStreetMap plan), pause, credits, interface sounds (synthesised in `sfx.ts`) |
 | `src/sim/game.ts`, `gates.ts` | landmarks, timed routes, medals, saved progress (in the browser's local storage), light gates |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |

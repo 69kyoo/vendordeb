@@ -1,11 +1,8 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { Demo, TAKES } from '../src/sim/cinema'
 import { addSolids, CollisionWorld } from '../src/sim/collision'
 import { ROUTES } from '../src/sim/game'
-import { Player } from '../src/sim/player'
-import { cleanSettings } from '../src/settings'
 import { inPolygon, segDist } from '../src/sim/geo'
 import type { CityData, P2 } from '../src/sim/types'
 import { churchWorld } from '../src/sim/world/church'
@@ -35,17 +32,6 @@ const walk = (w: CollisionWorld, a: P2, b: P2): P2 => { const n = Math.ceil(Math
 const ring = (o: P2, r: number, deg: number): P2 => [o[0] + Math.cos((deg * Math.PI) / 180) * r, o[1] + Math.sin((deg * Math.PI) / 180) * r]
 
 describe('fountains and paths', () => {
-  it('has no fountain on the straight way of any take behind the menu', () => {
-    const hit: string[] = []; TAKES.forEach(({ path }, n) => path.slice(1).forEach((b, i) => { const a = path[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1); for (let k = 0; k <= m; k++) { const x = a[0] + ((b[0] - a[0]) * k) / m, y = a[1] + ((b[1] - a[1]) * k) / m; if (!basins.clear(x, y, R)) hit.push(`take ${n}, leg ${i}: ${x.toFixed(1)},${y.toFixed(1)}`) } })); expect(hit).toEqual([])
-  })
-  it('keeps every corner of the takes free of all obstacles', () => { const hit = TAKES.flatMap(({ path }, n) => path.filter((p) => !open.clear(p[0], p[1], R)).map((p) => `take ${n}: ${p}`)); expect(hit).toEqual([]) })
-  // the straight lines graze some benches and a lamp post; what counts is that the runner gets past them without losing speed
-  it('lets the runner through every take at speed, with fountains, benches and trees in place', () => {
-    const s = cleanSettings({} as any); TAKES.forEach((take, n) => {
-      const P = new Player(new THREE.PerspectiveCamera(), W, () => 0, () => s, () => false, () => false), D = new Demo(P, W, () => 0, () => {}, [take]); let t = 0, slow = Infinity; while (t < 16 && D.steer(1 / 60)) { P.update(1 / 60); t += 1 / 60; slow = Math.min(slow, P.speed) }
-      const end = take.path[take.path.length - 1]; expect(Math.hypot(P.pos[0] - end[0], P.pos[1] - end[1]), `take ${n} stopped at ${P.pos}`).toBeLessThan(3); expect(slow, `slowest moment of take ${n}`).toBeGreaterThan(3)
-    })
-  })
   it('keeps every gate of the timed runs free', () => { const hit = ROUTES.flatMap((r) => r.points.filter((p) => !open.clear(p[0], p[1], R)).map((p) => `${r.id}: ${p}`)); expect(hit).toEqual([]) })
 })
 describe('fountain basins', () => {

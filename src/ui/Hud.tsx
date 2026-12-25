@@ -3,7 +3,7 @@ import { keyName } from '../settings'
 import type { Simulator } from '../sim/Simulator'
 import { clock, type GameEvent, type GameView } from '../sim/game'
 import type { Card, Gait, Keys, Prompt, Status } from '../sim/types'
-import { BigMap, Radar } from './Radar'
+import { Radar } from './Radar'
 import { MEDAL } from './Routes'
 import { useTrainer } from './Trainer'
 const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás', fly: 'Repülés' }
@@ -45,19 +45,19 @@ function Clock({ sim }: { sim: RefObject<Simulator | null> }) {
 }
 const sign = (d: number) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2).replace('.', ',')}`
 
-interface Props { sim: RefObject<Simulator | null>; game: GameView; banner: { id: number; e: GameEvent } | null; map: boolean; onMap(on: boolean): void; onAgain(): void; onLeave(): void; credit: string; place: string; status: Status; prompt: Prompt | null; card: Card | null; edge: boolean; fps: number; dim: boolean; drag: boolean; keys: Keys; onCard(c: null): void }
-export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
+interface Props { sim: RefObject<Simulator | null>; game: GameView; banner: { id: number; e: GameEvent } | null; onMap(): void; onAgain(): void; onLeave(): void; credit: string; place: string; status: Status; prompt: Prompt | null; card: Card | null; edge: boolean; fps: number; dim: boolean; drag: boolean; keys: Keys; onCard(c: null): void }
+export function Hud({ sim, game, banner, onMap, onAgain, onLeave, credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
   const [guide, setGuide] = useState(true), [stats, setStats] = useState(false), [gait, setGait] = useState(''), [press, setPress] = useState(0), last = useRef<Prompt | null>(null), shut = useRef<Card | null>(null)
   if (prompt) last.current = prompt; if (card) shut.current = card
   const p = prompt ?? last.current, c = card ?? shut.current, racing = game.mode === 'count' || game.mode === 'run', R = game.result, cheats = useTrainer(sim)?.state
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.repeat || dim) return; const free = (code: string) => e.code === code && !Object.values(keys).includes(code)
-      if (free('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (free('KeyM')) onMap(!map); if (e.code === keys.interact) setPress((n) => n + 1)
+      if (free('KeyH')) setGuide((g) => !g); if (e.code === 'F2') { e.preventDefault(); setStats((v) => !v) } if (free('KeyM')) onMap(); if (e.code === keys.interact) setPress((n) => n + 1)
       if (game.mode !== 'free' && free('KeyT')) onAgain(); if (game.mode === 'done' && e.code === 'Enter') onLeave()
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [keys, dim, map, game.mode, onMap, onAgain, onLeave])
+  }, [keys, dim, game.mode, onMap, onAgain, onLeave])
   useEffect(() => { const t = setTimeout(() => setGuide(false), 11000); return () => clearTimeout(t) }, [])
   // the word follows a settled gait, so a single step or a kerb does not make it flicker
   useEffect(() => { const w = GAIT[s.gait], t = setTimeout(() => setGait(w), ['air', 'slide', 'vault'].includes(s.gait) ? 0 : w ? 140 : 700); return () => clearTimeout(t) }, [s.gait])
@@ -68,10 +68,10 @@ export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, p
     <div className="hud" data-dim={dim} data-off={cheats?.hud === false}>
       <Marker sim={sim} game={game} />
       <div className="corner">
-        <Radar sim={sim} game={game} />
+        <div className="chart"><Radar sim={sim} game={game} />
+          <div className="breath" data-tired={s.tired} role="meter" aria-label="Állóképesség" aria-valuenow={Math.round(s.stamina * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${s.stamina})` }} /></div></div>
         <div className="status">
           {place && <p className="where" key={place}>{place}</p>}
-          <div className="breath" data-tired={s.tired} role="meter" aria-label="Állóképesség" aria-valuenow={Math.round(s.stamina * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ transform: `scaleX(${s.stamina})` }} /></div>
           <p className="gait">{s.tired ? 'Kifulladtál' : gait || '\u00a0'}</p>
         </div>
       </div>
@@ -89,7 +89,6 @@ export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, p
       <aside className="card" data-on={Boolean(card)}>{c && <><h3>{c.title}</h3>{c.lines.map((l) => <p key={l}>{l}</p>)}{c.note && <p className="note">{c.note}</p>}<p className="note">Adatok: OpenStreetMap</p></>}</aside>
       <p className="edge" data-on={edge}>Eddig tart a bejárható terület</p>
       <div className="guide" data-on={guide && !card && game.mode !== 'done'}><Guide keys={keys} drag={drag} /><p><kbd>H</kbd> irányítás mutatása</p></div>
-      {map && <BigMap sim={sim} game={game} />}
       {credit && <p className="credit">{credit}</p>}
       {stats && <p className="fps">{Math.round(fps)} FPS</p>}
     </div>
