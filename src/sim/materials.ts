@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { paletteTexture } from './world/map'
-export const shared = { time: { value: 0 }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 } }
+export const shared = { time: { value: 0 }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 }, /** Floodlights of the Nagytemplom. */ flood: { value: 0 } }
 const NOISE = /* glsl */ `
 float vdHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vdNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vdHash(i),vdHash(i+vec2(1,0)),f.x),mix(vdHash(i+vec2(0,1)),vdHash(i+vec2(1,1)),f.x),f.y);}
@@ -61,13 +61,32 @@ else if(vdK==7){float up=clamp(vdNn.y*.5+.5,0.,1.)*mid;vdCol=mix(vdCol,vdB.rgb,s
 else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+vdNoise(vec2(q.x*9.,q.y*140.))*.4;vdCol=mix(vdCol,vdB.rgb,mix(smoothstep(.25,.75,g),.5,smoothstep(.004,.03,px)));}
 }
 diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);`
+/**
+ * Night light worked out per pixel instead of with real lamps, after a blue-hour photograph: floodlights on the ground throw amber up
+ * the front and the towers, undersides of cornices catch most of it, side walls little. The table's last number tells what shines.
+ */
+const NIGHT = /* glsl */ `vec3 vdLit=vec3(0.);
+if(glow>0.&&vdK<2){
+ if(vdD.w>1.5&&vdD.w<2.5)totalEmissiveRadiance+=vec3(1.,.74,.42)*glow;
+ else if(vdD.w>2.5)totalEmissiveRadiance+=vec3(1.,.86,.62)*glow*.3*(.75+.25*smoothstep(1.,5.,vdW.y));
+}
+if(flood>0.&&(vdD.w==1.&&vdK==1||vdK==3)){
+ vec2 c=vec2(vdW.x+7.,-vdW.z-57.65);float u=dot(c,vec2(.938,.347)),v=dot(c,vec2(.347,-.938)),h=vdW.y;vec3 n=normalize(vdN);float nu=dot(n.xz,vec2(.938,-.347)),nv=dot(n.xz,vec2(.347,.938));
+ if(vdK==3){float d=max(v-3.,0.)+max(abs(u)-24.,0.);if(v>0.)vdLit=vec3(1.,.6,.2)*.1*exp(-d*.16);}
+ else{
+  float front=smoothstep(-18.,-9.,v),up=max(0.,-n.y),face=max(0.,nv),side=abs(nu)*(.3+.7*smoothstep(-2.5,-.2,v));
+  float low=mix(.45,1.2,smoothstep(.8,4.5,h))*mix(1.,.62,smoothstep(6.,16.,h)),k=h<19.4?low:v>-1.5?mix(.62,.4,smoothstep(19.4,28.,h)):mix(.5,.34,smoothstep(20.,40.,h));
+  float a=face*(.62+.2*vdFbm(vec2(u*.35,h*.12)))+side*.62+up*1.7+.04;a*=mix(.16,1.,front);
+  vec3 tone=mix(vec3(1.,.42,.03),vec3(1.,.6,.17),clamp(face*1.1-up,0.,1.)*mix(.75,1.,smoothstep(18.,24.,h)));
+  vdLit=tone*a*k;}
+ totalEmissiveRadiance+=diffuseColor.rgb*vdLit*flood;
+}`
 function shared_(rows: number[][], plaster: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), pal = paletteTexture(rows)
-  const c = new THREE.Color('#efe9d6'), lamp = rows.findIndex((r) => Math.abs(r[0] - c.r) + Math.abs(r[1] - c.g) + Math.abs(r[2] - c.b) < 0.01 && Math.abs(r[3] - 0.25) < 0.01) // the lamp glass of matlib.py
   m.onBeforeCompile = (s) => {
-    s.uniforms.glow = shared.glow; s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;uniform float glow;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vdRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vdMetal;').replace('#include <emissivemap_fragment>', `if(vdRow==${lamp})totalEmissiveRadiance+=vec3(1.,.74,.42)*glow;`)
+    s.uniforms.glow = shared.glow; s.uniforms.flood = shared.flood; s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;uniform float glow,flood;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vdRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vdMetal;').replace('#include <emissivemap_fragment>', NIGHT)
       .replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(vdBump,0.)).xyz);')
   }
   m.customProgramCacheKey = () => 'palette'; return m
@@ -95,7 +114,7 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   const pbr = (key: string, set: string, size: number, color: string, macro: number, bump = 1, grass = false) => {
     const b = `textures/${set}`; all[key] = boxed(new THREE.MeshStandardMaterial({ map: tex(`${b}_diff.jpg`, true, size), normalMap: tex(`${b}_nor.jpg`, false, size), roughnessMap: tex(`${b}_arm.jpg`, false, size), color, normalScale: new THREE.Vector2(bump, bump) }), macro, grass)
   }
-  pbr('walk', 'concrete_pavement_02', 2.4, '#d6cebf', 0.35); pbr('yard', 'concrete_pavement_02', 3, '#b9b2a4', 0.5); pbr('foot', 'concrete_pavers_02', 2, '#e0d5c0', 0.35)
+  pbr('walk', 'concrete_pavement_02', 2.4, '#dccba6', 0.35); pbr('yard', 'concrete_pavement_02', 3, '#b9b2a4', 0.5); pbr('foot', 'concrete_pavement_02', 2, '#efe4cb', 0.35)
   pbr('cycle', 'worn_asphalt', 3, '#ffb0a0', 0.3); pbr('lane', 'asphalt_02', 3.4, '#dcdad6', 0.5); pbr('road', 'asphalt_02', 4, '#c4c4c6', 0.4)
   pbr('soil', 'brown_mud_leaves_01', 1.8, '#c9b8a4', 0.4); pbr('grass', 'leafy_grass', 2.6, '#dfe6cf', 0.3, 1.4, true)
   pbr('roof0', 'clay_roof_tiles_02', 2.4, '#d9ab98', 0.5, 1.3); pbr('roof1', 'grey_roof_tiles_02', 2.4, '#b9b0a8', 0.5); pbr('roof2', 'asphalt_02', 5, '#cfcbc3', 0.6); pbr('roof3', 'clay_roof_tiles_02', 2.4, '#a5796c', 0.5, 1.3)

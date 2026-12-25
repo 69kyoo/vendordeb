@@ -224,6 +224,7 @@ def arcade(p, W, H, r):
         cy = y0 + 1.75; [q.at(0, cy, 0).torus(c, R, .03, 28, 5, 0, PI) for R in (.45, 1.05, 1.55)]; [q.at(0, cy, 0, rz=PI * i / 8).box(c, .2, 1.75 if i in (0, 8) else min(1.62 / max(.05, abs(math.cos(PI * i / 8))), (y1 - cy) / max(.05, math.sin(PI * i / 8))), -.022, .022, -.025, .025) for i in range(9)]
         q.tube(c, [(-1.62, y0 + .28, 0), (-.8, y0 + .02, 0), (0, y0 - .06, 0), (.8, y0 + .02, 0), (1.62, y0 + .28, 0)], .035, 6, smooth=5); p.add(d, [(x - 1.6, y0 + .45, 0), (x + 1.6, y0 + .45, 0), (x + 1.6, y0 + .45, z - .1), (x - 1.6, y0 + .45, z - .1)], [(0, 1, 2, 3)])
         for s in (-1, 1): p.box('wood', x + s * 1.95 - .3, x + s * 1.95 + .3, 0, .55, .15, .65)
+    if W > 3.5: [lantern(p, i * w if 0 < i < n else (.25 if i == 0 else W - .25), H * .3) for i in range(n + 1)] # warm lights on the piers, after the evening photograph
     plinth(p, 'curb', 0, W, ops, .35, .05)
 def white(p, W, H, r):
     """Hotel wing of the 1960s-70s: concrete fins and a glazed shop floor."""
@@ -252,11 +253,73 @@ def bika(p, W, H, r, main=False):
         if i not in proj: irail(p, x0, x1, g + .1, .85, 0, .95, bl); (balcony(p, t, x0 + .5, x1 - .5, g + .62 + 2 * fh, .85, rk=bl) if i % 2 else None)
         cornice(q, t, x0, x1, H - 1.0, 1.0, .75, .7)
     p.run(t, 0, W, [(0, g - .1), (.9, g - .02), (.95, g + .02), (.95, g + .12), (0, g + .14)])
-    if main: # portico in front of the entrance
-        a, b, d = W * .44, W * .62, 4.2
+    if main: # portico in front of the entrance; its place along the front is measured on the tower photograph
+        bikatop(p, W, H, r); a, b, d = W * .62, W * .78, 4.2
         for x in [a + .4 + (b - a - .8) * i / 4 for i in range(5)]:
             for e in ((0, .1) if x in () else (0,)): c = p.at(x, 0, d - .5); c.box(t, -.36, .36, 0, .5, -.36, .36); c.lathe(t, [(.32, .5), (.34, .58), (.28, .66), (.27, .7), (.235, 3.7), (.29, 3.74), (.33, 3.9)], 20); c.box(t, -.36, .36, 3.9, 4.05, -.36, .36)
         p.box(t, a, b, 4.05, 4.75, .1, d); cornice(p.at(0, 0, d), t, a - .2, b + .2, 4.4, .5, .35, dent=.3); balu(p, t, a, b, 4.85, d - .2, .95, .28, (b - a) / 4); [balu(p.at(x, 0, 0, ry=PI / 2), t, -d + .3, 0, 4.85, 0, .95, .28) for x in (a + .15, b - .15)]; text(p, 'GRAND HOTEL ARANYBIKA', (a + b) / 2, 4.12, d + .02, .42, 'gold')
+def slope(p, k, q):
+    """Roof plane with texture coordinates along and down the slope."""
+    q = [Vector(v) for v in q]; nn = (q[1] - q[0]).cross(q[2] - q[0]).normalized()
+    if nn.y < 0: q = q[::-1]; nn = -nn
+    g = math.hypot(nn.x, nn.z); dx, dz = (-nn.x / g, -nn.z / g) if g > .02 else (0, 1); p.add(k, q, [tuple(range(len(q)))], [[(v.x * -dz + v.z * dx, (v.x * dx + v.z * dz) / max(nn.y, .2)) for v in q]])
+def hip(p, k, x0, x1, z0, z1, i0, i1, y0, y1):
+    """Four roof planes between two inset rectangles; z0 is the front edge, z1 the back one."""
+    A, B = ([(x0 + i, y, z0 - i), (x1 - i, y, z0 - i), (x1 - i, y, z1 + i), (x0 + i, y, z1 + i)] for i, y in ((i0, y0), (i1, y1)))
+    for j in range(4): n = (j + 1) % 4; slope(p, k, [A[j], A[n], B[n], B[j]])
+    return B
+def gable(p, x, y, w=2.6, h=3.4):
+    """Stone attic front with a pair of windows and a curved head."""
+    t = 'pl:#dcd6c6@.55'; f = p.at(x, y, 0); o = O(0, 0, h, 2 * w * .72, .8); f.prism(t, o.path(), -2.6, .02)
+    for s in (-1, 1): a = O(s * .75, .55, h - .95, .95); f.poly('glass', a.path(), .04); f.ring('c:#e8e4d8', a.path(.1), a.path(), .02, .1); f.box(t, s * w * .72 - .2, s * w * .72 + .2, 0, h - .5, 0, .2); f.at(s * w * .72, h - .3, .05).ball(t, .24, 10, 8)
+    q = o.path()[2:]; f.ring(t, [(u, v + .22) for u, v in q], q, -.1, .3, closed=False); f.at(0, h + .5, .1, s=(1, 1.3, 1)).ball(t, .28, 10, 8)
+def turret(p, x, H, z=.35, R=1.5):
+    """Slim eight-sided oriel turret that ends in a small bell-shaped dome."""
+    t = 'pl:#d2ccbb@.55'; q = p.at(x, 0, z).at(ry=PI / 8); c = R * math.cos(PI / 8); q.lathe(t, [(0, 6.6), (.35, 6.7), (.8, 7.3), (R * .9, 7.9), (R + .12, 8.1), (R + .12, 8.35), (R, 8.45), (R, H - .5), (R + .2, H - .3), (R + .25, H), (R, H + .1), (R, H + 2.2), (R + .2, H + 2.35), (R + .3, H + 2.6), (R + .1, H + 2.7)], 8)
+    prof = [(R + .1, H + 2.7), (R * .95, H + 3.4), (R * .72, H + 4.2), (R * .42, H + 5.0), (R * .3, H + 5.5), (R * .34, H + 5.7), (R * .12, H + 6.2), (.05, H + 7.6), (0, H + 7.7)]; q.lathe('slate', prof, 8); q.at(0, H + 7.8, 0).ball('gold', .12, 8, 6); fh = (H - 5.3 - 1.3) / 4
+    for a in (-1, 0, 1):
+        f = p.at(x, 0, z).at(ry=a * PI / 4).at(0, 0, c)
+        for y0, y1 in [(5.3 + .75 + j * fh, 5.3 + 2.75 + j * fh) for j in range(1, 4)] + [(H + .6, H + 1.9)]: o = O(0, y0, y1, .72, .2); f.poly('glass', o.path(), .02); f.ring('c:#6f8794', o.path(.02), o.path(-.06), 0, .06); f.ring('pl:#dcd6c6@.55', o.path(.12), o.path(.02), 0, .1)
+def tent(p, x0, x1, z0, z1, y=2.7, n=4):
+    """White marquee of a terrace: a row of low hipped roofs with a short valance and tables' railing below."""
+    w = (x1 - x0) / n; zm = (z0 + z1) / 2
+    for i in range(n):
+        a, b = x0 + i * w, x0 + (i + 1) * w; A = [(a, y, z1), (b, y, z1), (b, y, z0), (a, y, z0)]; R_ = [(a + w * .3, y + .75, zm), (b - w * .3, y + .75, zm)]
+        p.add('tentW', A + R_, [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)]); p.add('tentW', A + [(u, y - .28, v) for u, _, v in A], [(4 + j, 4 + (j + 1) % 4, (j + 1) % 4, j) for j in range(4)])
+    for i in range(n + 1):
+        for z in (z0 + .08, z1 - .08): p.at(min(max(x0 + i * w, x0 + .08), x1 - .08), 0, z).cyl('zinc', .045, .045, y, 8)
+    for i in range(n): a, b = x0 + i * w + .12, x0 + (i + 1) * w - .12; (p.box('greenPaint', a, b, 0, .55, z1 - .45, z1 - .12), p.box('hedgeCore', a + .05, b - .05, .55, .95, z1 - .42, z1 - .15)) if i != n // 2 else None
+def bikatop(p, W, H, r):
+    """Roofscape of the main front read from the tower photograph: north pavilion, two turrets, attic fronts, terrace."""
+    a = W * .8; k = 'pl:#d2ccbb@.55'; p.box(k, a, W, H - .2, H + .7, -13.5, .1); cornice(p, k, a - .1, W + .05, H + .1, .7, .55)
+    B = hip(p, 'slate', a, W, .1, -13.5, .1, 1.9, H + .8, H + 4.6); (x0, y, z0), (x1, _, _), (_, _, z1), _ = B; [p.tube('zinc', [B[j], B[(j + 1) % 4]], .07, 6) for j in range(4)]
+    m = (z0 + z1) / 2; e = (x1 - x0) / 2 - .4; hip(p, 'roof1', x0, x1, z0, z1, 0, min(e, (z0 - z1) / 2 - .1), y, y + 4.2); xm = (x0 + x1) / 2
+    for s in (-1, 1): p.at(xm, y + 4.15, m + s * ((z0 - z1) / 2 - e)).lathe('zinc', [(.22, 0), (.3, .2), (.1, .5), (.05, 1.5), (0, 1.6)], 10)
+    gable(p, (a + W) / 2, H + .7); gable(p, W * .575, H + .3, 2.3, 3.0); turret(p, W * .63, H); turret(p, W * .79, H); tent(p, W * .19, W * .52, 2.1, 6.4)
+def modern(p, W, H, r, front=False, end=False):
+    """Northern hotel wing of the 1970s: shop floor, five storeys of paired windows between thin mullions, sloping roof band with a dark recess."""
+    k, t, g = 'ashlarL', 'pl:#dcd5c4@.45', 5.0; n = 10 if front else max(1, round(W / 3.0)); fh = (H - g - .35) / 5; m = 6.4 if end else 0; w = (W - m) / n
+    ops = [O(m + (i + .5) * w, g + .95 + j * fh, g + 2.4 + j * fh, 1.05 if end and i == 0 else w - .75, depth=.18) for i in range(n) for j in range(5)]; lo = [O((i + .5) * W / n, .45, 3.35, W / n - .3, depth=.3) for i in range(n)]
+    wallp(p, k if end else t, W, g, H, ops); wallp(p, 'pl:#c9c2b2@.5', W, -.1, g, lo)
+    for o in ops:
+        cas(p, o, 'c:#e9e7e0', .18, 0, 3 if o.w > 1.5 else 2, r); p.run('c:#e9e7e0', o.x - o.w / 2 - .06, o.x + o.w / 2 + .06, [(0, o.y0 - .1), (.12, o.y0 - .07), (.12, o.y0 - .02), (0, o.y0)])
+        if not end: p.box('pl:#b9c0bf@.4', o.x - o.w / 2, o.x + o.w / 2, o.y0 - .82, o.y0 - .14, 0, .03)
+    if not end: [p.box(k, i * w - .11 if i else 0, i * w + .11 if i < n else W, g, H, 0, .2) for i in range(n + 1)]
+    for i, o in enumerate(lo): shopf(p, o, 'c:#4b4f4c', r, sign=False, door=i % 4 == 1)
+    p.box('pl:#d8d4c8@.35', 0, W, 3.5, 4.75, 0, .5); p.box('zinc', 0, W, 4.75, 4.83, 0, .56); p.box('soffit', 0, W, 3.44, 3.5, 0, .5) # fascia over the shops, red at the southern end; no lettering is modelled
+    if front: p.box('shopRed', .4, W * .2, 3.55, 4.7, .5, .56); [p.box('shopRed', W * a, W * a + 2.2, 3.95, 4.3, .5, .53) for a in (.27, .45, .66)]
+    # sloping band: frame of light sheet, a dark recess with white fins
+    y0, y1, dz = H + 1.03, H + 3.7, 2.3; at = lambda x, v: (min(x, W - dz * v) if front else max(x, dz * v), y0 + (y1 - y0) * v, .1 - dz * v); u0_, u1_ = (0, W - dz) if front else (dz, W) # the two fronts meet in a mitre
+    if front or end:
+        a, b = (.10, .93) if front else (.3, .86); q = lambda u0, u1, v0, v1, k_: slope(p, k_, [at(W * u0, v0), at(W * u1, v0), at(W * u1, v1), at(W * u0, v1)]); q(0, a, 0, 1, 'sheetL'); q(b, 1, 0, 1, 'sheetL'); q(a, b, 0, .12, 'sheetL'); q(a, b, .82, 1, 'sheetL'); x0, x1 = W * a, W * b
+        p.add('black', [(x0, y0 + .3, -1.9), (x1, y0 + .3, -1.9), (x1, y1 - .4, -1.9), (x0, y1 - .4, -1.9)], [(0, 1, 2, 3)]); p.add('black', [at(x0, .12), at(x1, .12), (x1, y0 + .3, -1.9), (x0, y0 + .3, -1.9)], [(0, 1, 2, 3)])
+        for i in range(1, 9 if front else 5): x = x0 + (x1 - x0) * i / (9 if front else 5); p.add('c:#e9e7e0', [(x - .45, y0 + .25, .0), (x + .45, y0 + .25, .0), (x, y0 + 1.45, -.75)], [(0, 1, 2)])
+        p.box('sheetL', u0_, u1_, y1 - .05, y1 + .06, -dz - 2.2, -dz + .15); p.box('curb', u0_ if front else u0_ + 2.1, u1_ - 2.1 if front else u1_, H, y1, -dz - 2.2, -dz - 2.1)
+        for x in ((.0,) if front else (W,)): p.add('sheetL', [(x, y0, .1), (x, y1, .1 - dz), (x, y1, -dz - 2.2), (x, y0, -dz - 2.2)], [(0, 1, 2, 3), (3, 2, 1, 0)])
+    if front: # plant boxes in a row behind it
+        for i in range(8): x = W * (i + .6) / 8.4; p.box('m:#4c4f50', x - 1.25, x + 1.25, H + .2, y1 + .75 + .25 * (i % 2), -7.6, -5.4); p.box('zinc', x - 1.3, x + 1.3, y1 + .75 + .25 * (i % 2), y1 + .83 + .25 * (i % 2), -7.65, -5.35)
+def modernE(p, W, H, r): modern(p, W, H, r, front=True)
+def modernN(p, W, H, r): modern(p, W, H, r, end=True)
 def hatvan(p, W, H, r):
     k, t = 'pl:#a3988c@.7', 'pl:#ada295@.6'; n = max(1, round(W / 3.4)); w = W / n; g = H * .2; fh = (H - g - 1.2) / 4; ops = [O((i + .5) * w, g + .85 + j * fh, g + 2.85 + j * fh, 1.3) for i in range(n) for j in range(4)] if W > 2 else []; lo = [O((i + .5) * w, .9 if i % 4 != 1 else .1, 3.3, 1.7 if W > 5 else 1.3) for i in range(n)] if W > 2 else []
     wallp(p, k, W, g, H, ops); wallp(p, t, W, -.1, g, lo)
@@ -293,9 +356,9 @@ def piac18(p, W, H, r):
     for o in b: cas(p, o, 'c:#46382d', .24, .7, 2, r); trim(p, t, o, .18, .07); (ped(p, t, o.x, o.y1 + .35, 1.1, .4, .3), [cons(p, t, o.x + s * .85, o.y1 + .35, .16, .5, .2) for s in (-1, 1)]) if not o.arch else None
     band(p, t, 0, W, g, .3, .18); band(p, t, 0, W, H * .61, .3, .2); cornice(p, t, 0, W, H - 1.1, 1.1, .85, .8); quoins(p, t, 0, g + .3, H - 1.1); quoins(p, t, W, g + .3, H - 1.1, -1); plinth(p, 'curb', 0, W, lo, .8)
     if W > 30: balcony(p, t, W * .5 - w * 1.4, W * .5 + w * 1.4, H * .625, 1.1, True, 4)
-OWN = {'peach': peach, 'cream': cream, 'yellow': yellow, 'grey': grey, 'green': green, 'brown': brown, 'arcade': arcade, 'white': white, 'bika': bika, 'hatvan': hatvan, 'kalvin17s': kalvin17, 'kalvin17e': kalvin17, 'subE': sub, 'subN': sub, 'pink': pink, 'piac18w': piac18, 'piac18n': piac18}
-SPLIT = [(312561587, 'peach', (28.2, 31.6), (31.3, 19.6)), (312561587, 'cream', (31.3, 19.6), (34.3, 10.2)), (380776570, 'yellow', (34.3, 10.2), (41.2, -16.6)), (312561588, 'grey', (41.2, -16.6), (48, -37.2)), (4191898, 'green', (48, -37.2), (55.6, -63.5)), (4194112, 'bika', (-8, -139), (-39, -77)), (3305555, 'piac18w', (54, -146), (68, -187)), (312556662, 'kalvin17s', (-85, 102), (-70, 102)), (312556662, 'kalvin17e', (-70, 102), (-70, 139)), (312722617, 'subE', (-1.9, -161), (-5, -150)), (312722617, 'subN', (-5, -150), (-36, -160))]
-ALL = {304275917: 'arcade', 244469677: 'brown', 312561580: 'white', 312561591: 'hatvan', 487010953: 'hatvan', 312722617: 'pink', 3305555: 'piac18n', 4194112: 'bika'}
+OWN = {'modern': modern, 'modernE': modernE, 'modernN': modernN, 'peach': peach, 'cream': cream, 'yellow': yellow, 'grey': grey, 'green': green, 'brown': brown, 'arcade': arcade, 'white': white, 'bika': bika, 'hatvan': hatvan, 'kalvin17s': kalvin17, 'kalvin17e': kalvin17, 'subE': sub, 'subN': sub, 'pink': pink, 'piac18w': piac18, 'piac18n': piac18}
+SPLIT = [(312561587, 'peach', (28.2, 31.6), (31.3, 19.6)), (312561587, 'cream', (31.3, 19.6), (34.3, 10.2)), (380776570, 'yellow', (34.3, 10.2), (41.2, -16.6)), (312561588, 'grey', (41.2, -16.6), (48, -37.2)), (4191898, 'green', (48, -37.2), (55.6, -63.5)), (4194112, 'bika', (-8, -139), (-39, -77)), (4194109, 'modernE', (-39.1, -77.9), (-51.5, -51.3)), (4194109, 'modernN', (-51.5, -51.3), (-81.8, -63.2)), (3305555, 'piac18w', (54, -146), (68, -187)), (312556662, 'kalvin17s', (-85, 102), (-70, 102)), (312556662, 'kalvin17e', (-70, 102), (-70, 139)), (312722617, 'subE', (-1.9, -161), (-5, -150)), (312722617, 'subN', (-5, -150), (-36, -160))]
+ALL = {304275917: 'arcade', 244469677: 'brown', 312561580: 'white', 312561591: 'hatvan', 487010953: 'hatvan', 312722617: 'pink', 3305555: 'piac18n', 4194112: 'bika', 4194109: 'modern'}
 
 def generic(p, W, H, r, st, n, col):
     """Parametric stand-in for frontages without a usable photograph."""
@@ -365,10 +428,17 @@ def dormers(p, W, H, kind, k='roof1'):
         for i in range(n):
             x = (i + .5) * W / n; q = p.at(x, H + .55, -.3); o = O(0, .5, 2.0, 1.15, .3); q.prism('pl:#b9b2a4@.6', [(-.95, 0), (.95, 0), (.95, 2.0), (-.95, 2.0)], -2.6, 0); q.poly('glass', o.path(), .02); q.ring('c:#e6e2d6', o.path(.1), o.path(), 0, .1); q.box('c:#e6e2d6', -.03, .03, .5, 1.98, 0, .06); arc = O(0, 0, 2.5, 2.3, .5).path()[2:]; q.ring('pl:#b9b2a4@.6', [(a, b + .14) for a, b in arc], arc, -.1, .25, closed=False); q.prism('pl:#b9b2a4@.6', arc, -.1, .05); q.add('chRoof', [(a, b + .15, z) for z in (.25, -3) for a, b in arc], [(j, j + 1, len(arc) + j + 1, len(arc) + j) for j in range(len(arc) - 1)])
 def bikadome(p):
-    """Ribbed corner dome of the hotel."""
-    t, k = 'pl:#dcd6c6@.55', 'zinc'; n = 8; p.lathe(t, [(4.2, 16), (4.2, 20.5), (4.6, 20.7), (4.7, 21.2), (4.1, 21.3), (3.9, 21.4), (3.9, 24.2), (4.3, 24.4), (4.45, 24.8), (3.9, 24.9)], n); prof = [(3.95, 24.9), (3.9, 26), (3.6, 27.6), (3.0, 29.2), (2.2, 30.6), (1.3, 31.6), (.8, 32), (.8, 33.2), (1.0, 33.3), (.6, 34.0), (.12, 34.6), (.05, 36.2), (0, 36.3)]; p.lathe('chRoof', prof, n)
+    """South corner tower: eight-sided stage with pinnacles, steep concave slate helm, open lantern and spire."""
+    t, k = 'pl:#dcd6c6@.55', 'slate'; n = 8; c = math.cos(PI / n); p = p.at(ry=PI / 8)
+    p.lathe(t, [(4.5, 14), (4.5, 20.3), (4.9, 20.5), (5.0, 21.0), (4.6, 21.1), (4.45, 21.2), (4.45, 24.0), (4.8, 24.2), (4.95, 24.6), (4.5, 24.7)], n)
+    prof = [(4.65, 24.7), (4.2, 25.5), (3.65, 26.6), (3.1, 27.9), (2.65, 29.3), (2.3, 30.8), (2.1, 32.0)]; p.lathe(k, prof, n)
+    p.lathe('zinc', [(2.1, 32), (2.45, 32.1), (2.45, 32.35), (1.7, 32.4)], n); p.lathe('room', [(.95, 32.4), (.95, 34.4)], n); [p.at(ry=2 * PI * i / n).at(0, 32.4, 1.55).cyl('c:#e6e2d6', .13, .11, 2.0, 8) for i in range(n)]; p.lathe('zinc', [(1.6, 34.4), (1.95, 34.5), (1.95, 34.7), (1.8, 34.75)], n)
+    p.lathe(k, [(1.8, 34.75), (1.5, 35.4), (.9, 36.2), (.45, 37.0), (.3, 37.6), (.38, 37.9), (.1, 38.4), (.05, 41), (0, 41.1)], n); p.at(0, 39.4, 0).ball('gold', .2, 10, 8)
     for i in range(n):
-        a = 2 * PI * i / n; p.tube(t, [(math.sin(a) * (q + .05), y, math.cos(a) * (q + .05)) for q, y in prof[:7]], .16, 6); q = p.at(ry=a + PI / n).at(0, 0, 3.9 * math.cos(PI / n)); o = O(0, 21.9, 23.8, 1.3, True); q.poly('glass', o.path(), .03); q.ring(t, o.path(.16), o.path(), 0, .12); g = O(0, 26.0, 27.3, 1.0, True); f = q.at(0, 0, -.15); f.poly('glass', g.path(), .25); f.ring(k, g.path(.14), g.path(), -.3, .32)
+        a = 2 * PI * i / n; p.tube('zinc', [(math.sin(a) * (q + .03), y, math.cos(a) * (q + .03)) for q, y in prof], .1, 6); q = p.at(ry=a + PI / n).at(0, 0, 4.45 * c); o = O(0, 21.7, 23.5, 1.5, True); q.poly('glass', o.path(), .03); q.ring(t, o.path(.16), o.path(), 0, .14); q.box('c:#e8e4d8', -.04, .04, 21.7, 23.4, .03, .09)
+        if i % 2 == 0: # small gabled windows at the foot of the helm
+            f = p.at(ry=a + PI / n).at(0, 0, 3.55 * c); g = O(0, 25.3, 26.9, 1.0, True); f.prism(t, g.path(.28), -.8, .7); f.poly('glass', g.path(), .73); f.ring('c:#e8e4d8', g.path(.12), g.path(), .7, .8)
+        else: f = p.at(ry=a + PI / n).at(0, 0, 4.7); f.lathe(t, [(.5, 21), (.5, 24.9), (.62, 25.0), (.62, 25.25), (.5, 25.3)], 8); f.lathe(k, [(.58, 25.3), (.4, 26.0), (.18, 26.9), (.05, 28.2), (0, 28.25)], 8); f.at(0, 28.3, 0).ball('gold', .1, 8, 6)
 def build(city, roofs, mats, mk):
     from matlib import DEF, flat
     import mats as MM
@@ -401,7 +471,7 @@ def build(city, roofs, mats, mk):
                     A = (u[0] + (v[0] - u[0]) * ta, u[1] + (v[1] - u[1]) * ta); B = (u[0] + (v[0] - u[0]) * tb, u[1] + (v[1] - u[1]) * tb); l = math.dist(A, B); f = w.at(frame(A, B)); n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l]; mx, my = (A[0] + B[0]) / 2 + n[0] * .8, (A[1] + B[1]) / 2 + n[1] * .8
                     if covered(mx, my, bi) and not tex: wallp(f, 'pl:' + b['c'] if near else 'pl:' + quant(b['c']), l, -.1, H, []); continue
                     fn = tex or (ALL.get(b['id']) if not hole and l > 2.2 else None)
-                    if fn: OWN[fn](f, l, H, r, **({'main': True} if tex == 'bika' else {})); (dormers(f, l, H, 'tri') if fn == 'arcade' and l > 4 and d < 200 else dormers(f, l, H, 'seg') if fn in ('grey', 'bika') and tex and b['roof'] != 'flat' else None)
+                    if fn: OWN[fn](f, l, H, r, **({'main': True} if tex == 'bika' else {})); (dormers(f, l, H, 'tri') if fn == 'arcade' and l > 4 and d < 200 else dormers(f, l, H, 'seg') if fn == 'grey' and tex and b['roof'] != 'flat' else None)
                     elif b['style'] == 'nave': wallp(f, 'whiteStone', l, -.1, H, [])
                     elif near and not hole: generic(f, l, H, r, b['style'] if b['style'] != 'key' else 'classic', b.get('n') or max(2, round(H / 3.9)), b['c'])
                     else: far(f, l, H, r, b['style'], b.get('n') or 0, b['c'])

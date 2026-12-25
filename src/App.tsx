@@ -15,11 +15,13 @@ type Phase = 'landing' | 'leaving' | 'loading' | 'intro' | 'walking' | 'error'
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const FREE: GameView = { mode: 'free', next: 1, total: 0, count: 0, found: [] }
 const CALM: Status = { gait: 'idle', stamina: 1, tired: false, running: false }
+/** Phones cannot play without a mouse and keyboard: they see the menu at once and download the city only if asked to. */
+const HANDHELD = matchMedia('(hover: none) and (pointer: coarse)').matches && !location.search.includes('view=')
 const hasWebGL = () => { try { return Boolean(document.createElement('canvas').getContext('webgl2')) } catch { return false } }
 
 export function App() {
   const host = useRef<HTMLDivElement>(null), sim = useRef<Simulator | null>(null), run = useRef(0)
-  const [phase, setPhase] = useState<Phase>('landing'), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false)
+  const [phase, setPhase] = useState<Phase>(HANDHELD ? 'landing' : 'loading'), [curtain, setCurtain] = useState(!HANDHELD), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false)
   const [settings, setSettings] = useState<Settings>(loadSettings), [credits, setCredits] = useState(false), [place, setPlace] = useState(''), [fps, setFps] = useState(0), [credit, setCredit] = useState(''), [error, setError] = useState('')
 
   const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false), [game, setGame] = useState<GameView>(FREE), [banner, setBanner] = useState<{ id: number; e: GameEvent } | null>(null), [map, setMap] = useState(false), [trainer, setTrainer] = useState(false)
@@ -27,6 +29,7 @@ export function App() {
     if (e.type === 'slide' || e.type === 'vault') { sfx(e.type); return }
     const g = e as GameEvent; sfx(e.type === 'finish' && e.record ? 'record' : e.type, e.type === 'gate' ? e.n : 0); setBanner((b) => ({ id: (b?.id ?? 0) + 1, e: g }))
   }, [])
+  const live = useRef(settings); live.current = settings
   useEffect(() => sfxVolume(settings.volume), [settings.volume])
   // Chrome refuses a new capture for about a second after Esc, so the request is repeated. Embedded views never allow it: there we switch to dragging.
   const lock = useCallback((tries: unknown = 3) => {
@@ -37,41 +40,47 @@ export function App() {
     try { const r = host.current?.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(failed) } catch (e) { failed(e) }
   }, [])
   const lockRef = useRef(lock); lockRef.current = lock
-  const play = useCallback(async (route?: string) => {
-    const id = ++run.current
-    lock(); setPhase('leaving'); setProgress({ p: 0, label: 'Előkészítés' })
-    const [mod] = await Promise.all([import('./sim/Simulator').catch((e) => e as Error), wait(1100)])
-    if (id !== run.current) return
-    setPhase('loading')
+  /** Brings the whole game into memory. The menu appears only after this, so starting to play takes no time. */
+  const load = useCallback(async () => {
+    const id = ++run.current; sim.current?.dispose(); sim.current = null; setPhase('loading'); setCurtain(true); setProgress({ p: 0, label: 'Előkészítés' }); let s: Simulator | undefined
     try {
-      if (mod instanceof Error) throw mod
       if (!hasWebGL()) throw new Error('webgl')
-      const s = new mod.Simulator(host.current!, settings, { progress: (p, label) => setProgress({ p, label }), lock: setLocked, place: setPlace, status: setStatus, prompt: setPrompt, card: setCard, game: setGame, event, edge: setEdge, fps: setFps, credit: setCredit }); sim.current = s
-      s.audio.volume = settings.volume; s.audio.start()
-      await s.load(); s.start(); await wait(350); if (refused.current && !s.locked()) s.setDrag(true); setLocked(s.active()); setPhase('intro')
-      if (import.meta.env.DEV) { (window as any).__sim = s; const { SUN } = await import('./sim/sky'), dev = await import('./dev'); (window as any).__cap = (o: any) => dev.capture(s, SUN, o); if (dev.devView(s)) { s.player.enabled = true; if (location.search.includes('live')) s.setDrag(true); setPhase('walking'); return } }
-      if (route) { s.startRun(route); s.player.enabled = true } else await s.playIntro(); setPhase('walking')
+      const mod = await import('./sim/Simulator'); if (id !== run.current) return
+      const on = <T,>(f: (v: T) => void) => (v: T) => { if (id === run.current) f(v) }
+      s = new mod.Simulator(host.current!, live.current, { progress: (p, label) => { if (id === run.current) setProgress({ p, label }) }, lock: on(setLocked), place: on(setPlace), status: on(setStatus), prompt: on(setPrompt), card: on(setCard), game: on(setGame), event, edge: on(setEdge), fps: on(setFps), credit: on(setCredit) }); sim.current = s
+      s.audio.volume = live.current.volume; await s.load(); if (id !== run.current) return
+      if (import.meta.env.DEV) { const g = s; (window as any).__sim = g; const { SUN } = await import('./sim/sky'), dev = await import('./dev'); if (id !== run.current) return; (window as any).__cap = (o: any) => dev.capture(g, SUN, o); if (dev.devView(g)) { g.wake(); g.start(); g.player.enabled = true; if (location.search.includes('live')) g.setDrag(true); setPhase('walking'); return } }
+      setPhase('landing')
     } catch (e) {
       if (id !== run.current) return
-      console.error(e); sim.current?.dispose(); sim.current = null; if (document.pointerLockElement) document.exitPointerLock()
+      console.error(e); s?.dispose(); sim.current = null
       setError((e as Error).message === 'webgl' ? 'Ez a böngésző nem tud WebGL 2 grafikát megjeleníteni. Kapcsold be a hardveres gyorsítást, vagy próbáld meg a Chrome, az Edge vagy a Firefox friss kiadásával.' : 'A város betöltése megszakadt. Ellenőrizd az internetkapcsolatot, aztán indítsd újra.'); setPhase('error')
     }
-  }, [lock, settings, event])
+  }, [event])
+  const play = useCallback(async (route?: string) => {
+    const s = sim.current, id = run.current; if (!s) { void load(); return } // the menu was opened after a failed start, or on a phone
+    lock(); s.wake(); setPhase('leaving'); await s.ready; if (id !== run.current) return
+    let intro: Promise<void> | undefined; if (route) { s.startRun(route); s.player.enabled = true } else intro = s.playIntro(); s.start()
+    await wait(700); if (id !== run.current) return; setPhase('intro')
+    if (intro) await intro; else for (let i = 0; i < 40 && !s.active(); i++) await wait(40) // the browser may take a moment to hand over the mouse
+    if (id !== run.current) return; setLocked(s.active()); setPhase('walking')
+  }, [lock, load])
   const change = useCallback((s: Settings) => { setSettings(s); saveSettings(s); sim.current?.setSettings(s) }, [])
-  const quit = useCallback(() => { run.current++; if (document.pointerLockElement) document.exitPointerLock(); sim.current?.dispose(); sim.current = null; setPhase('landing'); setLocked(false); setPrompt(null); setCard(null); setPlace(''); setStatus(CALM); setGame(FREE); setBanner(null); setMap(false); setTrainer(false) }, [])
+  const quit = useCallback(() => { if (document.pointerLockElement) document.exitPointerLock(); sim.current?.rest(); setPhase('landing'); setCurtain(false); setLocked(false); setPrompt(null); setCard(null); setPlace(''); setStatus(CALM); setGame(FREE); setBanner(null); setEdge(false); setMap(false); setTrainer(false) }, [])
   const restart = useCallback(() => { const s = sim.current; if (!s) return; setBanner(null); if (s.game.route && s.game.mode !== 'free') s.startRun(s.game.route.id); else s.restart(); lock() }, [lock])
   const race = useCallback((id: string) => { setBanner(null); setMap(false); sim.current?.startRun(id); lock() }, [lock]), leave = useCallback(() => { setBanner(null); sim.current?.leaveRun() }, [])
   const openMap = useCallback((on: boolean) => setMap(on), [])
   // Ctrl is crouch: ask before an accidental Ctrl+W closes the tab in the middle of a walk
   useEffect(() => { if (phase !== 'walking' || !locked || import.meta.env.DEV) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f) }, [phase, locked])
-  useEffect(() => { if (import.meta.env.DEV && location.search.includes('view=')) void play() }, []) // eslint-disable-line
-  useEffect(() => () => { run.current++; sim.current?.dispose(); sim.current = null }, [])
+  useEffect(() => { if (!HANDHELD) void load(); return () => { run.current++; sim.current?.dispose(); sim.current = null } }, [load])
+  // the loading screen fades away over the menu, then it is removed
+  useEffect(() => { if (!curtain || phase === 'loading' || phase === 'error') return; const t = setTimeout(() => setCurtain(false), 750); return () => clearTimeout(t) }, [curtain, phase])
 
   const showLanding = phase === 'landing' || phase === 'leaving', paused = phase === 'walking' && !locked
   return (
     <>
-      <div ref={host} className="stage" data-on={phase === 'intro' || phase === 'walking'} />
-      {(phase === 'loading' || phase === 'leaving' || phase === 'intro' || phase === 'error') && <Loading progress={progress.p} label={progress.label} done={phase === 'intro'} error={phase === 'error' ? error : ''} onRetry={() => void play()} onBack={quit} />}
+      <div ref={host} className="stage" data-on={phase !== 'loading' && phase !== 'error'} />
+      {curtain && <Loading progress={progress.p} label={progress.label} done={phase !== 'loading' && phase !== 'error'} error={phase === 'error' ? error : ''} onRetry={() => void load()} onBack={quit} />}
       {showLanding && <Landing leaving={phase === 'leaving'} settings={settings} onChange={change} onPlay={play} onCredits={() => setCredits(true)} />}
       {phase === 'walking' && <Hud sim={sim} game={game} banner={banner} map={map} onMap={openMap} onAgain={restart} onLeave={leave} credit={credit} place={place} status={status} prompt={prompt} card={card} edge={edge} fps={fps} dim={paused} drag={drag} keys={settings.keys} onCard={setCard} />}
       {phase === 'walking' && <Trainer sim={sim} open={trainer} onOpen={setTrainer} paused={paused} fps={fps} keys={settings.keys} />}

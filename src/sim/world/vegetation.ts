@@ -29,6 +29,18 @@ function leafMaterial(map: THREE.Texture, color: string, amp: string, translucen
   m.customProgramCacheKey = () => `leaf${amp}${translucency}`
   return m
 }
+/** Crown outline of the clipped-looking limes in the tower photograph: widest low down, tapering to a rounded top. Radius over height, both as shares of the tree's height. */
+const outline = (t: number) => 0.35 * Math.sqrt(Math.min(1, Math.max(0, (t - 0.1) / 0.16))) * Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.3) / 0.72), 1.7)), 0.62)
+/** Bends a generated tree smoothly into that outline: height bins of the leaves give the present radius, everything is scaled by the ratio. */
+function shapeCrown(leaves: THREE.BufferGeometry, branches: THREE.BufferGeometry, h: number) {
+  const p = leaves.attributes.position, N = 16, bins: number[][] = Array.from({ length: N }, () => []); let low = Infinity
+  for (let i = 0; i < p.count; i++) low = Math.min(low, p.getY(i))
+  const lift = (y: number) => (y < low ? (y / Math.max(low, 0.01)) * 0.12 * h : (0.12 + (0.88 * (y - low)) / (h - low)) * h) // foliage starts lower on the trunk
+  for (let i = 0; i < p.count; i++) bins[Math.min(N - 1, Math.max(0, Math.floor((lift(p.getY(i)) / h) * N)))].push(Math.hypot(p.getX(i), p.getZ(i)))
+  const now = bins.map((b) => (b.length ? b.sort((a, c) => a - c)[Math.floor(b.length * 0.88)] : 0)), k = now.map((r, i) => (r > 0 ? Math.min(2.2, Math.max(0.35, (outline((i + 0.5) / N) * h) / r)) : 1))
+  const at = (t: number) => { const u = Math.min(N - 1, Math.max(0, t * N - 0.5)), i = Math.floor(u); return k[i] + (k[Math.min(N - 1, i + 1)] - k[i]) * (u - i) }
+  for (const g of [leaves, branches]) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = lift(q.getY(i)), t = y / h, f = t < 0.12 ? 1 + (at(0.12) - 1) * Math.max(0, t / 0.12) ** 2 : at(t); q.setXYZ(i, q.getX(i) * f, y, q.getZ(i) * f) } q.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere() }
+}
 interface Lod { branch: THREE.InstancedMesh; leaves: THREE.InstancedMesh }
 interface Species { lods: Lod[]; height: number; items: { m: THREE.Matrix4; x: number; z: number; c: THREE.Color }[] }
 
@@ -41,19 +53,19 @@ export class Vegetation {
   /** Generates one species at a time so the loading screen can keep updating. */
   *generate(q: Quality): Generator<void> {
     const defs = [
-      { preset: 'Ash Medium', seed: 11, tint: '#c8d0b0', crown: 1 }, { preset: 'Aspen Medium', seed: 4, tint: '#cdd2a6', crown: 1.35 }, { preset: 'Oak Medium', seed: 21, tint: '#c6cfae', crown: 1 },
+      { preset: 'Ash Medium', seed: 11, tint: '#839665', crown: 1 }, { preset: 'Aspen Medium', seed: 4, tint: '#889863', crown: 1 }, { preset: 'Oak Medium', seed: 21, tint: '#c6cfae', crown: 1 },
     ]
     for (let k = 0; k < defs.length; k++) {
       const d = defs[k], trees = this.c.trees.filter((t) => t[2] === k), sp: Species = { lods: [], height: 1, items: [] }
       for (let l = 0; l < 3; l++) {
         const t = new Tree(); t.loadPreset(d.preset); const o = t.options as any; o.seed = d.seed
         o.bark.type = k === 1 ? 'oak' : o.bark.type; o.leaves.type = ['ash', 'oak', 'oak'][k]; const f = l === 0 ? 1 : l === 1 ? 0.42 : 0.2
-        o.leaves.count = Math.max(2, Math.round(Math.max(o.leaves.count, 14) * 1.3 * f)); o.leaves.size *= l === 0 ? 1.4 : l === 1 ? 2.1 : 3
+        o.leaves.count = Math.max(2, Math.round(Math.max(o.leaves.count, 14) * 1.3 * f)); o.leaves.size *= (l === 0 ? 1.4 : l === 1 ? 2.1 : 3) * (k < 2 ? 1.5 : 1)
         o.branch.radius[0] *= 0.55; o.branch.radius[1] *= 0.8
         if (l) for (const i of [0, 1, 2, 3]) { if (o.branch.sections[i]) o.branch.sections[i] = Math.max(2, Math.round(o.branch.sections[i] / (l + 1))); if (o.branch.segments[i]) o.branch.segments[i] = Math.max(3, Math.round(o.branch.segments[i] / (l + 0.6))) }
         t.generate()
         const bm = t.branchesMesh as THREE.Mesh, lm = t.leavesMesh as THREE.Mesh, src = lm.material as THREE.MeshPhongMaterial, bs = bm.material as THREE.MeshPhongMaterial
-        lm.geometry.computeBoundingBox(); const bb = lm.geometry.boundingBox!; if (l === 0) { sp.height = bb.max.y; if (k === 0) this.leafMap = src.map! }
+        lm.geometry.computeBoundingBox(); if (k < 2) shapeCrown(lm.geometry, bm.geometry, lm.geometry.boundingBox!.max.y); const bb = lm.geometry.boundingBox!; if (l === 0) { sp.height = bb.max.y; if (k === 0) this.leafMap = src.map! }
         // spherical normals give the crown a soft, volumetric shading
         const p = lm.geometry.attributes.position, n = lm.geometry.attributes.normal, cy = (bb.min.y + bb.max.y) * 0.45, v = new THREE.Vector3(), w = new THREE.Vector3()
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.y -= cy; v.normalize(); w.fromBufferAttribute(n, i); v.multiplyScalar(0.75).addScaledVector(w, 0.35).normalize(); n.setXYZ(i, v.x, v.y, v.z) }

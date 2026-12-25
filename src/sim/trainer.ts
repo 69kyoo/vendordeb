@@ -86,6 +86,8 @@ export class Trainer implements TrainerApi {
   /** V key: own eyes, close behind, further behind. */
   cycle() { const l: View[] = ['first', 'close', 'far']; this.set('view', l[(l.indexOf(this.state.view) + 1) % 3]) }
   reset() { this.lent = false; const air = this.state.fly || this.state.clip; this.trip = undefined; for (const k of Object.keys(DEFAULTS) as (keyof TrainerState)[]) if (this.state[k] !== DEFAULTS[k]) this.put(k, DEFAULTS[k]); if (air) this.down(); this.tell() }
+  /** For a new visit: also forgets the saved position. */
+  clear() { this.keep = undefined; this.reset() }
   private go(p: P2, yaw: number, pitch: number, h?: number) { const P = this.d.player; this.spoil(); this.trip = undefined; P.place(p, yaw, pitch); if (h !== undefined) this.lift(h); this.d.stage.moved(); this.tell() }
   private lift(h: number) { const P = this.d.player; P.feet = P.level = Math.min(FLY_TOP, Math.max(this.d.ground(...P.pos), h)); P.update(0) }
   private visit(s: Spot) { const eye = s.h + 1.69; this.go(s.p, turn(s.p, s.at), Math.atan2(s.look - eye, Math.hypot(s.at[0] - s.p[0], s.at[1] - s.p[1])), s.h || undefined) }

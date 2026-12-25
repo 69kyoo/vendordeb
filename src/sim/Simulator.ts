@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
+import { SHOTS } from '../data-audio'
 import { Ambience } from './audio'
 import { Body } from './body'
 import { addSolids, CollisionWorld } from './collision'
@@ -42,7 +43,7 @@ export class Simulator {
     host.appendChild(r.domElement); this.scene.fog = new THREE.FogExp2('#b9c9d8', 0.00125); this.scene.environmentIntensity = 1.35
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host)
     const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (this.intro && !e.repeat) this.skipIntro(); if (e.code === 'Escape' && this.drag) this.setDrag(false) }
-    const use = (e: KeyboardEvent) => { if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact(); if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && this.active() && this.player?.enabled && !this.player.action('KeyV')) this.trainer.cycle() }, hide = () => this.audio.hidden(document.hidden)
+    const use = (e: KeyboardEvent) => { if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact(); if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && this.active() && this.player?.enabled && !this.player.action('KeyV')) this.trainer.cycle() }, hide = () => this.audio.hidden(document.hidden || this.resting)
     document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); document.addEventListener('visibilitychange', hide); const skip = () => this.skipIntro(); host.addEventListener('pointerdown', skip); this.cleanup.push(() => host.removeEventListener('pointerdown', skip))
     this.cleanup.push(() => { document.removeEventListener('pointerlockchange', lock); window.removeEventListener('keydown', esc); window.removeEventListener('keydown', use); document.removeEventListener('visibilitychange', hide) })
   }
@@ -70,10 +71,10 @@ export class Simulator {
   /** After a jump to another part of the map. */
   moved() { this.veg.update(this.camera.position); this.town.update(this.camera.position); this.redraw(); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
   /** The city's shadow is drawn again with the next frame. */ redraw() { this.shadowAt.set(1e9, 0, 0) }
-  private dome!: THREE.Mesh
+  private dome!: THREE.Mesh; /** Always in the scene, so that nightfall needs no new shaders. */ private hemi = new THREE.HemisphereLight('#4f7dff', '#26304a', 0)
   /** Time of day and haze, for the trainer. */
   sky(k: Sky, fog: number) {
-    aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow
+    aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; this.hemi.intensity = k.hemi
     const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.redraw()
   }
   /** What the trainer switches on and off. Shadows are faded instead of removed, so no shader has to be compiled again. */
@@ -93,10 +94,10 @@ export class Simulator {
     const errors: string[] = []; mgr.onProgress = (_, d, t) => { files.done = d; files.total = t; report() }; mgr.onError = (u) => errors.push(u)
     const texturesReady = new Promise<void>((r) => (mgr.onLoad = () => r()))
     const get = async (u: string) => { mgr.itemStart(u); try { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return await r.arrayBuffer() } finally { mgr.itemEnd(u) } }
-    mgr.itemStart('scene'); report()
+    mgr.itemStart('scene'); report(); for (const n of Object.keys(SHOTS)) get(`audio/${n}.mp3`).catch(() => {}) // decoded after the first click, from the browser's cache
     const [cb, mb] = await Promise.all([get('data/city.json'), get('data/map.vdm')])
     const c = (this.city = JSON.parse(new TextDecoder().decode(cb)) as CityData); c.tracks = c.tracks.map(smoothLine)
-    await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette).all; const sky = await createSky(mgr, this.renderer, this.scene); this.dome = sky.sky; shared.glow.value = 0; this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
+    await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette).all; const sky = await createSky(mgr, this.renderer, this.scene); this.dome = sky.sky; shared.glow.value = shared.flood.value = 0; this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
     this.mask = new GroundMask(c)
     const disc = (r: number, color: string, y: number) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({ color, roughness: 1 })); o.rotation.x = -Math.PI / 2; o.position.y = y; this.scene.add(o) }; disc(2500, '#8b8f7c', -0.35); disc(640, '#7d7a66', -0.14)
     const town = (this.town = new TownMap(map, M)), T = ['Burkolatok és sínek', 'Házak', 'Nagytemplom', 'Szobrok és szökőkút']; for (const k of town.build()) await next(`${T[Math.min(3, Math.floor(k * 4))]} betöltése`); this.scene.add(town.group)
@@ -113,7 +114,7 @@ export class Simulator {
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
     this.trainer = new Trainer({ player: this.player, game: this.game, world: W, ground: this.ground, scene: this.scene, church: c.church, stage: this })
-    this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 0.06; this.scene.add(this.sun, this.sun.target, this.me.light, this.me.light.target)
+    this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 0.06; this.scene.add(this.hemi, this.sun, this.sun.target, this.me.light, this.me.light.target)
     if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); town.houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
     await next('Textúrák betöltése'); mgr.itemEnd('scene'); await texturesReady; if (errors.length) console.warn('Hiányzó fájlok:', errors)
     await next('Árnyalók fordítása'); this.applyQuality(); this.resize(); this.tick(0)
@@ -123,14 +124,34 @@ export class Simulator {
     try { await ready } finally { clearInterval(watch) } shaders = 1; report()
     // upload textures in small groups so the first seconds of walking do not stutter
     const tex = new Set<THREE.Texture>(); for (const m of [...Object.values(M), ...this.body.materials]) for (const v of Object.values(m)) if (v instanceof THREE.Texture) tex.add(v); let i = 0; for (const t of tex) { this.renderer.initTexture(t); if (++i % 8 === 0) await frame() }
-    await next('Első képkocka'); this.render(0.016); this.audio.open(c, [-18.3, -62]); this.hooks.progress(1, 'Kész')
+    await next('Első képkocka'); await this.warm(false); this.hooks.progress(1, 'Kész')
+  }
+  /** Draws everything once, also what is far away or behind the viewer, so nothing is left to upload or compile during play. */
+  private async warm(compile = true) {
+    const R = this.renderer; if (compile) { R.setRenderTarget(this.ao?.beautyRenderTarget ?? null); const ready = R.compileAsync(this.scene, this.camera); R.setRenderTarget(null); await ready; if (this.disposed) return }
+    const culled: THREE.Object3D[] = [], hidden: THREE.Object3D[] = [], full = this.town.full; this.tick(0); this.town.full = true; this.town.refresh(); this.town.update(this.camera.position)
+    this.scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false } if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true } })
+    this.draw(0)
+    culled.forEach((o) => { o.frustumCulled = true }); hidden.forEach((o) => { o.visible = false }); this.town.full = full; this.town.refresh(); this.redraw(); this.render(0)
+  }
+  /** Settles when the loaded game can start without a hitch; a change of quality in the menu starts it anew. */
+  ready: Promise<void> = Promise.resolve()
+  private resting = true; private opened = false
+  /** From the menu into the city. Must be called from a click, the sound starts here; `start` then sets the picture going. */
+  wake() {
+    this.resting = false; this.audio.start(); if (!this.opened) { this.opened = true; this.audio.open(this.city, [-18.3, -62]) } this.audio.pause(false)
+  }
+  /** Back to the menu: the city stays loaded, but nothing is drawn or heard, and the next visit starts afresh. */
+  rest() {
+    this.resting = true; cancelAnimationFrame(this.raf); this.raf = 0; this.player.enabled = false; this.audio.hidden(true); const I = this.intro; this.intro = undefined; I?.done()
+    if (this.walk) { this.game.walked(this.walk); this.walk = 0 } this.game.leave(); this.trainer.clear(); this.home(); this.walked = 0; this.setDrag(false)
   }
   /** Church terrace steps, otherwise street level. */
   private ground = (x: number, y: number) => {
     if (Math.abs(x + 15) < 45 && Math.abs(y - 75) < 45) { const p = this.city.church; let d = Infinity; for (let i = 0; i < p.length; i++) d = Math.min(d, segDist(x, y, p[i], p[(i + 1) % p.length])[0]); if (d < 2.7) return 0.6; if (d < 3.9) return 0.6 - Math.ceil((d - 2.7) / 0.4) * 0.15 }
     return this.mask.at(x, y) === 'road' ? -0.1 : 0
   }
-  setSettings(s: Settings) { const q = s.quality !== this.settings.quality; this.settings = { ...s }; this.audio.setVolume(s.volume); if (q && this.player) { this.scale = 1; this.applyQuality(); this.resize() } }
+  setSettings(s: Settings) { const q = s.quality !== this.settings.quality; this.settings = { ...s }; this.audio.setVolume(s.volume); if (q && this.player) { this.scale = 1; this.applyQuality(); this.resize(); if (this.resting) this.ready = this.ready.then(() => this.warm()).catch((e) => console.warn(e)) } }
   private applyQuality() {
     this.town.quality(this.settings.quality)
     const q = this.settings.quality, P = PROFILE[q], s = this.sun.shadow, max = Math.min(P.shadow, this.renderer.capabilities.maxTextureSize); s.mapSize.set(max, max); s.map?.dispose(); s.map = null as any
@@ -148,12 +169,13 @@ export class Simulator {
     const ratio = Math.min(window.devicePixelRatio, PROFILE[this.settings.quality].ratio) * this.scale; this.camera.aspect = w / h; this.camera.fov = this.wide = w / h < 1 ? 78 : 66; this.camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h); this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block'; this.composer?.setPixelRatio(ratio); this.composer?.setSize(w, h)
   }
-  start() { this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; this.render(dt); this.measure(dt) }; this.raf = requestAnimationFrame(loop) }
+  start() { cancelAnimationFrame(this.raf); this.last = performance.now(); this.acc = this.frames = 0; const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000)); this.last = t; this.render(dt); this.measure(dt) }; this.raf = requestAnimationFrame(loop) }
   /** Camera descends from above the square into the walker's eyes. */
   playIntro(dur = 6.5) { this.player.enabled = false; return new Promise<void>((done) => { this.intro = { t: 0, dur, done } }) }
   skipIntro() { if (this.intro && this.intro.t > 0.4) this.intro.t = Math.max(this.intro.t, this.intro.dur - 0.05) }
   private walk = 0; private walked = 0
-  private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
+  private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.draw(dt) }
+  private draw(dt: number) { this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
   private tick(dt: number) {
     shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held) { this.game.update(P.pos, dt, !P.cheat.fly); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
     this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time); const fov = this.wide + P.kick + (this.intro ? 0 : T.state.fov); if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }

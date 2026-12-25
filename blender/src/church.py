@@ -78,7 +78,7 @@ def column():
 # ---------------------------------------------------------------- walls
 def window(p, o, k='frame', d=.42, bars=2, step=.66):
     """Glazed opening: outer frame, meeting stile, glazing bars and a dim room behind."""
-    r = o.w / 2; z = -d; q = o.path(); p.poly('glass', q, z + .03); p.box('room', o.x - r - .25, o.x + r + .25, o.y0 - .2, o.y1 + .2, z - 1.0, z - .98)
+    r = o.w / 2; z = -d; q = o.path(); p.poly('glass', q, z + .03); p.box('roomLit' if o.arch else 'room', o.x - r - .25, o.x + r + .25, o.y0 - .2, o.y1 + .2, z - 1.0, z - .98)
     p.ring(k, q, O(o.x, o.y0 + .09, o.y1 - .08, o.w - .17, o.arch - .06 if o.arch else 0).path(), z, z + .1); H = o.y1 - o.y0
     def bar(x0, x1, y0, y1, e): p.box(k, o.x + x0, o.x + x1, y0, y1, z, z + e)
     bar(-.05, .05, o.y0, o.y1 - .03, .13)
@@ -89,7 +89,7 @@ def window(p, o, k='frame', d=.42, bars=2, step=.66):
         if o.arch and y > o.y1 - r: c = math.sqrt(max(0, r * r - (y - o.y1 + r) ** 2))
         t = .035 if i == round(n * .6) else .018; bar(-c, c, y - t, y + t, .1 if t > .02 else .07)
 def door(p, o, k='door', d=.42):
-    r = o.w / 2; z = -d; sp = o.y1 - o.arch; p.poly(k, O(o.x, o.y0, sp, o.w).path(), z); p.poly('glass', O(o.x, sp, o.y1, o.w, o.arch).path(), z + .04); p.box('room', o.x - r, o.x + r, sp, o.y1, z - .6, z - .58)
+    r = o.w / 2; z = -d; sp = o.y1 - o.arch; p.poly(k, O(o.x, o.y0, sp, o.w).path(), z); p.poly('glass', O(o.x, sp, o.y1, o.w, o.arch).path(), z + .04); p.box('roomLit', o.x - r, o.x + r, sp, o.y1, z - .6, z - .58)
     p.box(k, o.x - r, o.x + r, sp - .1, sp + .1, z, z + .2); p.run(k, o.x - r, o.x + r, [(z + .2, sp + .02), (z + .26, sp + .06), (z + .26, sp + .1), (z, sp + .12)])
     for i in range(1, 6): a = i * PI / 6; p.at(o.x, sp + .1, z + .05, rz=a).box(k, .28, r - .02, -.022, .022, 0, .07)
     p.at(o.x, sp + .1, z + .08).torus(k, .28, .03, 14, 6, 0, PI); p.box(k, o.x - .06, o.x + .06, o.y0, sp - .1, z, z + .13)
@@ -129,14 +129,14 @@ def rustic(p, k, x0, x1, y0, y1, ops, h=.48, z=.075):
             L = l - x; m = max(1, round(L / 1.45)) if L > 2.2 else 1
             for j in range(m): p.cham(k, x + L * j / m + (g if j else 0) / 2, x + L * (j + 1) / m - g / 2, a + g, b, 0, z, .022)
             x = max(x, r)
-def wall(p, X, ops):
+def wall(p, X, ops, rough=True):
     x0, x1 = -X, X; up = [o for o in ops if o.kind == 'upper']; lo = [o for o in ops if o.kind != 'upper']
     panel(p, 'chWall', x0, x1, -.65, C1 + .1, ops, .5)
     for o in ops:
         if o.kind == 'door': door(p, o); surround(p, 'chStone', o, .34, .15, False)
         else: window(p, o); surround(p, 'chTrim', o, .2 if o.kind == 'upper' else .17)
         if o.kind == 'upper': hood(p, 'chTrim', o.x, o.y1 + .2, 1.48)
-    if X > .8: rustic(p, 'chWall', x0, x1, PL + .06, 7.3, lo)
+    if X > .8 and rough: rustic(p, 'chWall', x0, x1, PL + .06, 7.3, lo)
     a = x0
     for d in sorted((o for o in ops if o.kind == 'door'), key=lambda o: o.x) + [None]:
         e = d.x - d.w / 2 - .42 if d else x1; prof = [(.2, -.65), (.2, .5), (.17, .54), (.17, PL - .14), (.13, PL - .06), (0, PL + .06)]; p.run('chStone', a, e, prof); n = round((e - a) / 1.3)
@@ -146,9 +146,9 @@ def wall(p, X, ops):
     p.run('chTrim', x0, x1, [(0, 7.34), (.12, 7.38), (.17, 7.42), (.17, 7.52), (.06, 7.56), (0, 7.57)]); p.run('chTrim', x0, x1, [(0, 8.24), (.09, 8.28), (.12, 8.36), (.2, 8.42), (.24, 8.5), (.24, 8.6), (0, 8.66)]); n = int((x1 - x0) / .36)
     for i in range(n):
         x = x0 + (i + .5) * (x1 - x0) / n; p.box('chTrim', x - .05, x + .05, 7.6, 8.18, -.01, .085); p.at(x + (x1 - x0) / n / 2, 8.12, 0).prism('chTrim', [(math.cos(PI * j / 6) * .13, math.sin(PI * j / 6) * .11) for j in range(7)], 0, .07) if i < n - 1 else None
-def pilaster(p, x, w=1.35):
-    p.box('chStone', x - w / 2 - .14, x + w / 2 + .14, PL, PL + .34, -.1, .46)
-    p.run('chStone', x - w / 2 - .1, x + w / 2 + .1, [(.42, PL + .34), (.45, PL + .42), (.45, PL + .5), (.36, PL + .58), (.34, PL + .68), (.39, PL + .74), (.38, PL + .84), (.3, PL + .89)]); p.box('chTrim', x - w / 2, x + w / 2, PL + .88, C0 + .05, -.1, .28); p.run('chTrim', x - w / 2 - .05, x + w / 2 + .05, [(.28, C0 - .16), (.34, C0 - .13), (.34, C0 - .06), (.28, C0 - .03)])
+def pilaster(p, x, w=1.35, base='chStone'):
+    p.box('chStone', x - w / 2 - .17, x + w / 2 + .17, -.65, PL, -.1, .5); p.box(base, x - w / 2 - .14, x + w / 2 + .14, PL, PL + .34, -.1, .46)
+    p.run(base, x - w / 2 - .1, x + w / 2 + .1, [(.42, PL + .34), (.45, PL + .42), (.45, PL + .5), (.36, PL + .58), (.34, PL + .68), (.39, PL + .74), (.38, PL + .84), (.3, PL + .89)]); p.box('chTrim', x - w / 2, x + w / 2, PL + .88, C0 + .05, -.1, .28); p.run('chTrim', x - w / 2 - .05, x + w / 2 + .05, [(.28, C0 - .16), (.34, C0 - .13), (.34, C0 - .06), (.28, C0 - .03)])
     k = 'chWhite'; q = p.at(x, C0); r = w * .22; q.box(k, -w * .5, w * .5, .02, .6, -.1, .38)
     for i in range(6): q.at((i - 2.5) * w * .15, .2, .4, s=(.06, .1, .05)).ball(k, 1, 8, 6)
     q.box(k, -w * .56, w * .56, .6, .72, -.1, .46); q.box(k, -w * .64, w * .64, .72, .95, -.1, .54)
@@ -178,7 +178,7 @@ def hands(q, r, k):
 # ---------------------------------------------------------------- towers
 def tower(p, inst):
     R = 4.3; sq = [(-R, -R), (R, -R), (R, R), (-R, R)]
-    p.sweep('chWall', sq, [(0, 19), (0, 26.1)]); p.sweep('chTrim', sq, [(0, 26.1), (.08, 26.16), (.12, 26.3), (.2, 26.36), (.34, 26.5), (.44, 26.62), (.5, 26.66), (.5, 26.9), (0, 27)]); p.sweep('chWhite', sq, [(0, 21.44), (.07, 21.48), (.12, 21.56), (.12, 21.96), (0, 22.02)])
+    p.sweep('chWall', sq, [(0, 19), (0, 26.1)]); p.sweep('chTrim', sq, [(0, 26.1), (.08, 26.16), (.12, 26.3), (.2, 26.36), (.34, 26.5), (.44, 26.62)]); p.sweep('chWhite', sq, [(.44, 26.62), (.5, 26.66), (.5, 26.9), (0, 27)]); p.sweep('chWhite', sq, [(0, 21.44), (.07, 21.48), (.12, 21.56), (.12, 21.96), (0, 22.02)])
     for i in range(4):
         f = p.at(ry=i * PI / 2).at(0, 0, R)
         for s in (-1, 1): f.box('chTrim', s * 3.2 - .72, s * 3.2 + .72, 22, 26.1, 0, .12)
@@ -219,28 +219,63 @@ def build(city, roofs, mats, mk_inst):
     for i in fr: plan[i] = [e if plan[i][0] > 0 else w, 0]
     N = ccw([(u, -v) for u, v in plan]); n = len(N)
     U = lambda x: O(x, 8.8, 13, 1.8, kind='upper'); L = lambda x: O(x, 1.97, 5.83, 1.7, True); D = lambda x, w=1.75, y1=5.83: O(x, .02, y1, w, True, 'door')
+    # which way each wall faces decides its elevation; the entablature steps forward over the pilasters
+    def role(i):
+        a, b = N[i], N[(i + 1) % n]; ln = math.dist(a, b); mu = abs(a[0] + b[0]) / 2
+        if abs(a[1]) < .01 and abs(b[1]) < .01: return 'front'
+        if ln > 14 and abs(b[0] - a[0]) < 1 and mu > 22: return 'side'
+        if ln > 9 and mu > 27: return 'end'
+        return 'diag' if 5 < ln < 9.5 and mu > 24 else 'back'
+    o = .72; SB, SO, TO = 11, .45, .3; breaks, ends = [], []
+    for i in range(n):
+        X = math.dist(N[i], N[(i + 1) % n]) / 2; k = role(i); at_end = N[i][1] > N[(i + 1) % n][1] # side walls: is the front corner at the right?
+        if k == 'front': breaks.append([(-20.75, o), (-20.75, 0), (-17.2, 0), (-17.2, o), (17.2, o), (17.2, 0), (20.75, 0), (20.75, o)]); ends.append((o, o))
+        elif k == 'side': z = X - SB; breaks.append([(z, 0), (z, SO)] if at_end else [(-z, SO), (-z, 0)]); ends.append((0, SO) if at_end else (SO, 0))
+        elif k == 'end': breaks.append([(-X + 1.75, TO), (-X + 1.75, 0), (X - 1.75, 0), (X - 1.75, TO)]); ends.append((TO, TO))
+        elif k == 'diag':
+            l, q = (role((i - 1) % n) == 'end'), (role((i + 1) % n) == 'end'); lz, rz = 1.55, X - 1.9; breaks.append(([(-X + lz, TO), (-X + lz, 0)] if l else [(-X + .35, 0), (-X + .35, TO), (-X + 1.9, TO), (-X + 1.9, 0)]) + ([(X - lz, 0), (X - lz, TO)] if q else [(rz, 0), (rz, TO), (X - .35, TO), (X - .35, 0)])); ends.append((TO if l else 0, TO if q else 0))
+        else: breaks.append([]); ends.append((0, 0))
+    def corner(i):
+        A, B, C = N[i - 1], N[i], N[(i + 1) % n]; l0, l1 = math.dist(A, B), math.dist(B, C); u, v = ((B[0] - A[0]) / l0, (B[1] - A[1]) / l0), ((C[0] - B[0]) / l1, (C[1] - B[1]) / l1); p0, p1 = ends[i - 1][1], ends[i][0]; cr = u[0] * v[1] - u[1] * v[0]
+        P0 = (B[0] + u[1] * p0, B[1] - u[0] * p0); P1 = (B[0] + v[1] * p1, B[1] - v[0] * p1)
+        if abs(cr) < 1e-3: return P0
+        t = ((P1[0] - P0[0]) * v[1] - (P1[1] - P0[1]) * v[0]) / cr; return (P0[0] + u[0] * t, P0[1] + u[1] * t)
     ent = []
     for i in range(n):
-        a, b = N[i], N[(i + 1) % n]; ln = math.dist(a, b); ent.append(a)
+        a, b = N[i], N[(i + 1) % n]; ln = math.dist(a, b); ent.append(corner(i))
         if ln < .3: continue
+        d_ = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+        for x, z in breaks[i]: ent.append((a[0] + d_[0] * (x + ln / 2) + d_[1] * z, a[1] + d_[1] * (x + ln / 2) - d_[0] * z))
         f = p.at(frame(a, b) @ T(ln / 2)); X = ln / 2; front = abs(a[1]) < .01 and abs(b[1]) < .01
         if front:
             wall(f, X, [U(x) for x in (0, 5.25, -5.25, 10.5, -10.5, 18.5, -18.5)] + [L(x) for x in (5.25, -5.25, 18.5, -18.5)] + [D(0, 2.06, 6.05), D(10.5), D(-10.5)])
             for u in (2.65, 7.85, 13.15, 15.72, 21.9):
                 for s in (-1, 1): inst.append(('column', f.M @ T(s * u, PL, .02))); inst.append(('ionic', f.M @ T(s * u, C0, .02)))
             # the entablature steps forward over the columns
-            o = .72; pts = [(-23.05, 0), (-23.05, o), (-20.75, o), (-20.75, 0), (-17.2, 0), (-17.2, o), (17.2, o), (17.2, 0), (20.75, 0), (20.75, o), (23.05, o), (23.05, 0)]; mid = (a[0] + b[0]) / 2; ent += [(mid + x, a[1] - z) for x, z in pts if abs(x) < X]
             for l, r, of in ((-23.05, -20.75, o), (-20.7, -17.25, 0), (-17.2, 17.2, o), (17.25, 20.7, 0), (20.75, 23.05, o)): dentils(f, l, r, of)
             pediment(f, 17.5, 8.4, 3, True, o + .02)
-            for l, r in ((-23.05, -20.75), (-17.2, 17.2), (20.75, 23.05)): f.box('chTrim', l, r, 16.24, 16.27, -.05, o)
+            for l, r in ((-X - SO, -20.75), (-17.2, 17.2), (20.75, X + SO)): f.box('chTrim', l, r, 16.24, 16.27, -.05, o)
             for s in (-1, 1): lantern(f.at(s * 1.95, 3.6, .2)); lantern(f.at(s * 8.75, 3.6, .2)); lantern(f.at(s * 12.0, 3.6, .2))
+        elif role(i) == 'side':
+            s = 1 if a[1] > b[1] else -1; q = f.at(s * (X - SB / 2)); c = f.at(-s * SB / 2); cx = X - SB / 2; e = .22 # tower bay stands forward of the connecting bay
+            wall(q.at(0, 0, e), SB / 2, [U(-s * .3), L(-s * .3)]); wall(c, cx, [U(0)])
+            q.at(0, 0, 0).box('chWall', -s * SB / 2, -s * (SB / 2 - .01), -.65, 16.35, 0, e); q.box('chWall', s * SB / 2, s * (SB / 2 - .01), -.65, 16.35, 0, e)
+            [q.box('chStone', t * SB / 2 - (0 if t < 0 else .02), t * SB / 2 + (.02 if t < 0 else 0), -.65, PL, 0, e + .2) for t in (-1, 1)]
+            for u in (-SB / 2 + .95, SB / 2 - .95): pilaster(q.at(0, 0, e), u, 1.3, 'chTrim')
+            q.box('chTrim', -SB / 2, SB / 2, 16.24, 16.27, -.05, SO)
+            v = c.at(0, 17.35, .055); v.poly('room', [(.5, 0)] + [(math.cos(PI * j / 14) * .5, math.sin(PI * j / 14) * .5) for j in range(1, 15)], .02); arc = lambda R: [(math.cos(PI * j / 14) * R, math.sin(PI * j / 14) * R) for j in range(15)]; v.ring('chTrim', arc(.62), arc(.5), 0, .07, closed=False); v.box('chTrim', -.66, .66, -.09, 0, 0, .09)
+            g = c.at(s * .6, 0, -1.0); g.box('chimney', -.8, .8, 19.3, 21.1, -.45, .45); g.box('chRoof', -.88, .88, 21.1, 21.2, -.53, .53)
+            pipe(f.at(-s * (X - .16), 0, .12))
+        elif role(i) in ('end', 'diag'):
+            end = role(i) == 'end'; wall(f, X, [U(0), D(0) if end else L(0)], False)
+            for t in (-1, 1): inner = not end and role((i + t) % n) != 'end'; u = t * (X - (1.12 if inner else .78)); pilaster(f, u, 1.12, 'chTrim'); l, r = sorted((t * (X - (1.9 if inner else 1.55 if not end else 1.75)), t * (X - (.35 if inner else 0)))); f.box('chTrim', l, r, 16.24, 16.27, -.05, TO)
         else:
             rear = a[1] > 40 and b[1] > 40; m = max(0, int((ln - 1.6) / 5.1)); ang = math.atan2(b[1] - a[1], b[0] - a[0]); xs = [(j - (m - 1) / 2) * (5.4 if rear else 5.1) for j in range(m)]; ch = not rear and 5 < ln < 9.5 and abs(math.sin(2 * ang)) > .6
             wall(f, X, [] if ln < 2 else [U(x) for x in xs] + [D(x) if (rear and abs(x) < 1) or (ch and m == 1) else L(x) for x in xs]); dentils(f, -X, X, 0)
             if rear: [pilaster(f, u) for u in (-X + .8, -2.7, 2.7, X - .8)]; pediment(f, X + .2, 5.4, 7, False, .1)
             elif ln > 6:
                 for s in (-1, 1): pilaster(f, s * (X - .85), 1.15); ln > 12 and pilaster(f, s * (X - 2.3), 1.15)
-            g = f.at(X - .12, 0, .3); g.cyl('zinc', .07, .07, 18.6, 10, 0); [g.at(0, y, 0, rx=PI / 2).torus('iron', .085, .018, 12, 5) if False else g.cyl('iron', .088, .088, .05, 10, y) for y in (1.2, 4.5, 8, 11.5, 15)]; g.at(0, 18.5, 0).cyl('zinc', .08, .19, .35, 10)
+            if ln < 5: pipe(f.at(X - .12, 0, .3))
     p.sweep('chTrim', ent, CORN)
     # attic with balustrade and vases
     at = [(-14.7, 3), (14.7, 3), (14.7, 8.5), (-14.7, 8.5)]; p.sweep('chTrim', at, [(0, 19), (0, 21.46), (.07, 21.5), (.1, 21.56), (.1, 21.96), (0, 22.02), (0, 25.9), (.12, 26), (.16, 26.32), (.26, 26.38), (.42, 26.48), (.5, 26.56), (.5, 26.78), (-.1, 26.86)]); p.box('chRoof', -14.6, 14.6, 26.6, 26.86, -8.4, -3.1)
@@ -252,20 +287,28 @@ def build(city, roofs, mats, mk_inst):
         if all(abs(u - q) > .52 for q in ped): inst.append(('baluster', p.M @ T(u, 27.02, -3.07, s=(1.15, 1.0, 1.15))))
         u += .335
     for s in (-1, 1): tower(p.at(s * 18.95, 0, -6.1), inst)
-    # main roof: mitred hips computed from the plan, standing-seam sheet
-    s0, cnt = city['churchRoof']; inv = (T(CX, 0, -CY, ry=ROT)).inverted()
-    for t in range(s0, s0 + cnt):
-        q = [inv @ Vector((roofs[(t * 3 + k) * 3], roofs[(t * 3 + k) * 3 + 2] + 19.56, -roofs[(t * 3 + k) * 3 + 1])) for k in range(3)]; nn = (q[1] - q[0]).cross(q[2] - q[0])
-        if nn.length < 1e-5: continue
-        if nn.y < 0: q = q[::-1]; nn = -nn
-        nn.normalize(); g = math.hypot(nn.x, nn.z); dx, dz = (-nn.x / g, -nn.z / g) if g > .02 else (0, 1); p.add('chRoof', q, [(0, 1, 2)], [[(v.x * -dz + v.z * dx, (v.x * dx + v.z * dz) / max(nn.y, .2)) for v in q]])
+    # main roof: one ridge across the transepts, hipped at both ends; the peaks were measured on a photograph from the west
+    RU, RY, RZ = 15.3, 27.0, -28.2
+    def eave(i, e=.5):
+        A, B, C = N[i - 1], N[i], N[(i + 1) % n]; l0, l1 = math.dist(A, B), math.dist(B, C); n0, n1 = ((B[1] - A[1]) / l0, -(B[0] - A[0]) / l0), ((C[1] - B[1]) / l1, -(C[0] - B[0]) / l1); d = 1 + n0[0] * n1[0] + n0[1] * n1[1]; return Vector((B[0] + (n0[0] + n1[0]) / d * e, 19.58, -(B[1] + (n0[1] + n1[1]) / d * e)))
+    top = lambda v: Vector((max(-RU, min(RU, v.x)), RY, RZ))
+    for i in range(n):
+        a, b = eave(i), eave((i + 1) % n); c, d = top(b), top(a)
+        for q in ((a, b, c), (a, c, d)):
+            nn = (q[1] - q[0]).cross(q[2] - q[0])
+            if nn.length < 1e-3: continue
+            nn.normalize(); g = math.hypot(nn.x, nn.z); dx, dz = (-nn.x / g, -nn.z / g) if g > .02 else (0, 1); p.add('chRoof', q, [(0, 1, 2)], [[(v.x * -dz + v.z * dx, (v.x * dx + v.z * dz) / max(nn.y, .2)) for v in q]])
+    p.tube('chRoof', [(-RU, RY, RZ), (RU, RY, RZ)], .09, 6)
+    for s in (-1, 1): p.at(s * RU, RY - .15, RZ).lathe('terra', [(.34, 0), (.3, .25), (.14, .35), (.12, .6), (.24, .75), (.27, .95), (.2, 1.15), (.08, 1.3), (.06, 1.7), (.1, 1.76), (0, 1.9)], 14)
     # terrace: four steps all round, pavement on top
     for i, o in enumerate((3.9, 3.5, 3.1, 2.7)): y = -.6 + i * .15; p.sweep('chStone', N, [(o - .02, y - .02), (o - .02, y + .11), (o + .02, y + .125), (o + .02, y + .145), (o + .01, y + .15), (o - .45 if i < 3 else -.3, y + .15)])
     for s in (-1, 1):
         for x in (5.9, 7.0): topiary(p.at(s * x, 0, 1.7))
-        rail(p.at(s * 14.5, 0, 0))
+        rail(p.at(s * 14.5, 0, 0)); p.box('iron', s * 19.6 - 1.5, s * 19.6 + 1.5, 0, .05, 2.3, 2.5); p.box('lamp', s * 19.6 - 1.45, s * 19.6 + 1.45, .05, .09, 2.33, 2.47)
     lib = mats; o = obj('Nagytemplom', p.g.mesh('Nagytemplom', lib), ROOT, 'Nagytemplom')
     mk_inst({'column': column(), 'ionic': ionic(1.52), 'corinthian': corinthian(), 'baluster': baluster(), 'urn': urn()}, inst, ROOT, 'Nagytemplom'); return o
+def pipe(g):
+    g.cyl('iron', .08, .08, 18.6, 10, 0); [g.cyl('iron', .1, .1, .06, 10, y) for y in (1.2, 4.5, 8, 11.5, 15)]; g.at(0, 18.5, 0).cyl('iron', .09, .2, .35, 10)
 def lantern(q):
     q.tube('iron', [(0, .35, -.2), (0, .55, .05), (0, .5, .3), (0, .38, .34)], .018, 6, smooth=5); q.box('iron', -.06, .06, .2, .5, -.22, -.18); l = q.at(0, 0, .34); l.lathe('iron', [(.02, .38), (.14, .27), (.15, .24)], 6); l.lathe('lamp', [(.07, 0), (.13, .24)], 6); l.lathe('iron', [(0, -.06), (.08, -.02), (.08, 0)], 6); [l.at(ry=i * PI / 3).tube('iron', [(0, 0, .075), (0, .25, .14)], .008, 4) for i in range(6)]
 def topiary(q):

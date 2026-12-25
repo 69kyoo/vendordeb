@@ -35,6 +35,8 @@ npm test
 | V | switch between the inside, outside and distant outside view |
 | F4 | trainer |
 
+The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed.
+
 Keys can be changed under Beállítások. In a window the browser keeps Ctrl+W for itself, so use C to crouch while walking, or go full screen.
 
 ### Trainer
@@ -47,7 +49,7 @@ F4 opens a menu for testing. Arrow keys or numpad 8, 2, 4, 6 move in it, Enter s
 - World: afternoon, morning, sunset and night, haze, speed of time, houses, trees and birds on or off
 - Testing: automatic tour, collision outlines, shadows, full detail, live data, picture without HUD, mark or clear discoveries
 
-A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour; at night the lamps glow but do not light the ground.
+A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour. Night is the blue hour: the Nagytemplom is floodlit in amber and its lower windows are lit, both worked out in the shader (`src/sim/materials.ts`) after a photograph. Street lamps glow but do not light the ground.
 
 ## Keys
 

@@ -11,13 +11,21 @@ def unit(a): return a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-
 def cards(p, nrm, s, jit=.7):
     """Pointed leaves facing roughly along nrm."""
     n = len(p); N_ = unit(nrm + (R.random((n, 3)) - .5) * 2 * jit); a = unit(np.cross(N_, R.random((n, 3)) - .5)); b = np.cross(N_, a); s = np.broadcast_to(np.asarray(s), (n,))[:, None]; return np.stack([p - a * s, p - b * s * .5 + N_ * s * .12, p + a * s, p + b * s * .5 + N_ * s * .12], 1)
+def crown(v, nb):
+    """Rounded cone of the square's trees after the tower photograph; the same outline as in the game's vegetation.ts."""
+    low = v[nb:, 1].min(); y = np.where(v[:, 1] < low, v[:, 1] / max(low, .01) * .12, .12 + .88 * (v[:, 1] - low) / (1 - low)); r = np.hypot(v[:, 0], v[:, 2]); n = 16; b = np.clip((y * n).astype(int), 0, n - 1)
+    f = lambda t: .35 * math.sqrt(min(1, max(0, (t - .1) / .16))) * max(0, 1 - max(0, (t - .3) / .72) ** 1.7) ** .62
+    s = [np.clip(f((i + .5) / n) / max(np.quantile(r[nb:][b[nb:] == i], .88), 1e-4), .35, 2.2) if (b[nb:] == i).any() else 1 for i in range(n)]; at = lambda t: np.interp(t * n - .5, np.arange(n), s)
+    m = np.where(y < .12, 1 + (at(.12) - 1) * np.clip(y / .12, 0, 1) ** 2, at(y)); return np.stack([v[:, 0] * m, y, v[:, 2] * m], 1).astype(np.float32)
 def tree(name, k, mats):
     d = json.load(open(os.path.join(A, name + '.json'))); v, uv, idx, mi = [], [], [], []; o = 0
     for m, q in enumerate((d['b'], d['l'])): p = np.array(q['p'], np.float32).reshape(-1, 3); v.append(p); uv.append(np.array(q['u'], np.float32).reshape(-1, 2)); i = np.array(q['i'], np.int32); idx.append(i + o); o += len(p); mi.append(np.full(len(i) // 3, m, np.int32))
     lp, lu, li = v[1], uv[1], idx[1]; cy = lp[:, 1].mean()
     for j, (t, e) in enumerate(((1.9, .93), (4.1, .86)) if k == 1 else ((2.2, .9),)): # fuller crowns: extra leaf shells inside the outline
         c_, s_ = math.cos(t), math.sin(t); q = np.stack([(lp[:, 0] * c_ + lp[:, 2] * s_) * e, cy + (lp[:, 1] - cy) * e, (-lp[:, 0] * s_ + lp[:, 2] * c_) * e], 1); v.append(q.astype(np.float32)); uv.append(lu); idx.append(li - len(v[0]) + o); o += len(q); mi.append(mi[1])
-    v, uv, idx, mi = map(np.concatenate, (v, uv, idx, mi)); h = float(v[:, 1].max()); v = v / h; me = bpy.data.meshes.new('Fa ' + name); me.vertices.add(len(v)); me.vertices.foreach_set('co', np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).ravel()); me.loops.add(len(idx)); me.loops.foreach_set('vertex_index', idx); me.polygons.add(len(mi)); me.polygons.foreach_set('loop_start', np.arange(0, len(idx), 3, dtype=np.int32)); me.uv_layers.new(name='UVMap').data.foreach_set('uv', uv[idx].ravel()); me.materials.append(mats(f'bark{k}')); me.materials.append(mats(f'leaf{k}')); me.polygons.foreach_set('material_index', mi); me.update(calc_edges=True); me.shade_smooth(); return me
+    nb = len(v[0]); v, uv, idx, mi = map(np.concatenate, (v, uv, idx, mi)); h = float(v[:, 1].max()); v = v / h
+    if k < 2: v = crown(v, nb)
+    me = bpy.data.meshes.new('Fa ' + name); me.vertices.add(len(v)); me.vertices.foreach_set('co', np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).ravel()); me.loops.add(len(idx)); me.loops.foreach_set('vertex_index', idx); me.polygons.add(len(mi)); me.polygons.foreach_set('loop_start', np.arange(0, len(idx), 3, dtype=np.int32)); me.uv_layers.new(name='UVMap').data.foreach_set('uv', uv[idx].ravel()); me.materials.append(mats(f'bark{k}')); me.materials.append(mats(f'leaf{k}')); me.polygons.foreach_set('material_index', mi); me.update(calc_edges=True); me.shade_smooth(); return me
 def build(city, roofs, mats, mk):
     sp = [[tree(n + s, k, mats) for s in '12'] for k, n in enumerate(('ash', 'aspen', 'oak'))]
     g = P(); n = 24; hole = lambda a, e: (math.cos(a) * e, math.sin(a) * e); sq = lambda a, e: (lambda c, s: (c / max(abs(c), abs(s)) * e, s / max(abs(c), abs(s)) * e))(math.cos(a), math.sin(a)); A_ = [2 * PI * (i + .5) / n for i in range(n)]
@@ -26,7 +34,7 @@ def build(city, roofs, mats, mk):
     [q.ring('castiron', [sq(a, e + .02) for a in A_], [sq(a, e - .02) for a in A_], 0, .0125) for e in (.38, .51)]; grate = g.g.mesh('Faveremrács', mats); paved = [r for k in ('square', 'walk') for r in city['regions'].get(k, [])]
     for x, y, *_ in city['trees']:
         if math.hypot(x, y) < 230 and any(inside(x, y, r[0]) and not any(inside(x, y, h) for h in r[1:]) for r in paved) and not any(inside(x, y, b) for b in city['beds']): obj('Faveremrács', grate, T(x, .003, -y, ry=.06), 'Utcabútorok')
-    for x, y, k, h, *_ in city['trees']: r = random.Random(round(x * 91 + y * 57)); w = h * (1, 1.35, 1)[k] * (.92 + r.random() * .2); obj('Fa', sp[k][r.randrange(2)], T(x, -.03, -y, ry=r.random() * 6.28, s=(w, h, w)), 'Fák')
+    for x, y, k, h, *_ in city['trees']: r = random.Random(round(x * 91 + y * 57)); w = h * (.92 + r.random() * .2); obj('Fa', sp[k][r.randrange(2)], T(x, -.03, -y, ry=r.random() * 6.28, s=(w, h, w)), 'Fák')
     g = P(); L_, N_, S_ = [], [], []
     def run(a, b, w, h):
         L = math.dist(a, b)

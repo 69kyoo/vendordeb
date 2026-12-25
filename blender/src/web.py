@@ -13,9 +13,11 @@ def PL(c, dirt=.35, rough=.88, scale=2.6): return [(c, rough), (c, 0), (c, PLAST
 def MA(a, b, m, w, h, g): return [(a, .9), (b, 0), (m, MASONRY), (w, h, g, 0)]
 def PV(l, g, stripe, slab=(.6, .3)): return [(l, .72), (g, 0), ('#5f594e', PAVING), (*stripe, *slab)]
 SPEC = {
- 'chWall': PL('#e6c263', .3), 'chTrim': PL('#ecca70', .26), 'chWhite': PL('#e4e1d8', .42), 'chStone': PL('#b9b0a0', .6, .85, 1.8), 'chRoof': [('#7d8a80', .55), ('#3a4038', .3), ('#7d8a80', SEAM), (.55, 0, 0, 0)], 'joint': F('#4d483f', .95),
- 'copper': F('#3a302b', .38, .55, .5), 'verdigris': F('#6d8f6f', .55, .3, .4), 'gold': F('#d9a53a', .28, .95, .1), 'brass': F('#b18a45', .3, .9), 'iron': F('#1d1e1e', .45, .6, .2), 'zinc': F('#8d9294', .42, .75, .3), 'louvre': F('#4a2c20', .6, 0, .3), 'door': F('#3b2318', .42, 0, .35), 'frame': F('#2b2f30', .5), 'terra': F('#a65a3a', .8),
- 'curtain': F('#d9d5ca', 1, 0, 0), 'lamp': F('#efe9d6', .25), 'square': PV('#bcae95', '#9c9992', (4.8, 1.2)), 'tram': PV('#b3a792', '#96928a', (6, .35), (1.2, .6)), 'platform': PV('#a5a39a', '#cbc4b3', (3, .3), (.4, .2)),
+ 'chWall': PL('#e9d083', .3), 'chTrim': PL('#edd890', .26), 'chWhite': PL('#e4e1d8', .42), 'chStone': PL('#a8a298', .6, .85, 1.8), 'chRoof': [('#474c53', .55), ('#33373c', .3), ('#474c53', SEAM), (.55, 0, 0, 0)], 'joint': F('#4d483f', .95),
+ 'pyrBlue': F('#6fa9cc', .08, 0, .15), 'pyrClear': F('#a9bfb0', .08, 0, .15), 'brickD': MA('#6f2d24', '#5e261f', '#54433c', .26, .075, .008),
+ 'copper': F('#221d1b', .38, .55, .5), 'verdigris': F('#6d8f6f', .55, .3, .4), 'gold': F('#d9a53a', .28, .95, .1), 'brass': F('#b18a45', .3, .9), 'iron': F('#1d1e1e', .45, .6, .2), 'zinc': F('#8d9294', .42, .75, .3), 'louvre': F('#6b3429', .6, 0, .3), 'door': F('#3b2318', .42, 0, .35), 'frame': F('#2b2f30', .5), 'terra': F('#a65a3a', .8),
+ 'roomLit': F('#2a251e', 1, 0, 0), 'curtain': F('#d9d5ca', 1, 0, 0), 'lamp': F('#efe9d6', .25), 'square': PV('#d0b785', '#b9a988', (4.8, 1.2)), 'tram': PV('#ccb484', '#bbab8b', (6, .35), (1.2, .6)), 'platform': PV('#cec5af', '#dad3c3', (3, .3), (.4, .2)),
+ 'ringPave': PV('#beb8a9', '#beb8a9', (4, .01), (.2, .2)), 'slate': F('#4b5058', .55, .1, .35), 'sheetL': F('#a59d8c', .6, .2, .4), 'tentW': F('#efece3', .9, 0, .12), 'shopRed': F('#b5302c', .45, 0, .15), 'ashlarL': MA('#cdc2ac', '#c3b7a0', '#a89d88', 1.2, .6, .006),
  'curb': PL('#a9a59b', .4, .85, 1.6), 'paint': F('#dedcd2', .7, 0, .5), 'rail': F('#8f8a84', .25, .95, .5), 'groove': F('#15130f', .9), 'castiron': F('#4a4643', .5, .7, .4), 'marble': PL('#d5cfc1', .4, .55, 2), 'whiteStone': PL('#dfdace', .35, .6, 2),
  'bronze': [('#2c241c', .42), ('#5d7a68', .65), ('#2c241c', BRONZE), (0, 0, 0, 0)], 'crazy': [('#c9d0cc', .3), ('#eef0ec', 0), ('#6f7a77', CRAZY), (0, 0, 0, 0)], 'mosaic': [('#1f7f9c', .25), ('#bfe3df', 0), ('#c9cdc6', MOSAIC), (0, 0, 0, 0)],
  'lampiron': F('#56646b', .42, .35, .3), 'greenPaint': F('#1f3d2e', .38, .1, .2), 'wood': [('#6b4328', .55), ('#a06f42', 0), ('#6b4328', WOOD), (0, 0, 0, 0)], 'cloth': F('#cfc5b0', .95, 0, .2), 'clothG': F('#1e5b45', .9, 0, .25), 'black': F('#141414', .5),
@@ -24,6 +26,8 @@ SPEC = {
  'tw': F('#eceeed', .18, 0, .1), 'tb': F('#0a5cc4', .18, 0, .1), 'ty': F('#f09000', .2, 0, .1), 'rubber': F('#101112', .75), 'seat': F('#254b7d', .7), 'led': F('#fff3cf', .1), 'amber': F('#ffb03a', .3), 'hedgeCore': F('#2c4418', 1), 'hedge': F('#47652a', .8), 'ivy': F('#4f7032', .8), 'fl0': F('#c93a48', .7), 'fl1': F('#f2efe9', .7), 'fl2': F('#e8b030', .7), 'bark': F('#5a4a3a', .95),
 }
 ROOM = ['#0b0a09', '#14120f', '#1d1a16', '#3a3126']; CURT = ['#cfcabd', '#e8e4da', '#dcd7cb', '#b9b3a4']
+# What shines after dark, read by the game: floodlit church walls, lamp glass, church windows lit from inside
+NIGHT = {'chWall': 1, 'chTrim': 1, 'chWhite': 1, 'chStone': 1, 'lamp': 2, 'roomLit': 3}
 rows = []; index = {}; KEY = {}
 def row(k, v=0):
     if (k, v) not in index:
@@ -34,6 +38,7 @@ def row(k, v=0):
         elif k.startswith('c:'): s = F(k[2:9], .55)
         elif k.startswith('m:'): s = F(k[2:9], .4, .7)
         else: raise KeyError(k)
+        if k in NIGHT: s = [*s[:3], (*s[3][:3], NIGHT[k])]
         index[k, v] = len(rows); rows.append([round(float(x), 5) for q in s[:3] for x in (*lin(q[0])[:3], q[1])] + [float(x) for x in s[3]])
     return index[k, v]
 def islands(n, t):
@@ -62,7 +67,7 @@ def split(name, d, M, proto, house=0):
         s = (mi == m) & keep
         if not s.any(): continue
         fam = key if key in TEX or key in OWN else 'uber'; t = tc[s]; isx = ti[s]
-        if key in ('room', 'glass', 'curtain') or fam in TEX: t = np.minimum(t, 0 if key != 'curtain' else 1)
+        if key in ('room', 'roomLit', 'glass', 'curtain') or fam in TEX: t = np.minimum(t, 0 if key != 'curtain' else 1)
         if key in ('rail', 'groove', 'paint', 'farglass'): t = np.minimum(t, 1)
         pal = np.array([row(key, i) for i in range(4)], np.uint16)[(isx * 7919 + 13) % 4] if key in ('room', 'curtain') else np.full(len(t), row(key) if fam == 'uber' else 0, np.uint16)
         sel = np.repeat(s, 3); Ps, Ns = P[s], n[sel].reshape(-1, 3, 3); U = uv[sel].reshape(-1, 3, 2) if uv is not None and fam in ('dial', 'dialW', 'img:medallion.png') else None

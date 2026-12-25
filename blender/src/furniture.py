@@ -32,6 +32,14 @@ def signal():
     p = P(); p.lathe('zinc', [(.11, 0), (.11, .3), (.06, .36), (.05, 3.4), (0, 3.44)], 14); q = p.at(0, 2.5, .12); q.cham('black', -.15, .15, 0, .92, 0, .2, .02); q.box('black', -.2, .2, -.05, .97, -.005, .0)
     for i, c in enumerate(('#5a1512', '#5a4312', '#1fbf62')): l = q.at(0, .74 - i * .29, .2); l.at(rx=PI / 2).cyl('c:' + c, .1, .1, .012, 20); n = 14; l.add('black', [(math.cos(PI * j / n) * .115, math.sin(PI * j / n) * .115, z) for z in (0, .16) for j in range(n + 1)], [(j, j + 1, n + 2 + j, n + 1 + j) for j in range(n)] + [(j + 1, j, n + 1 + j, n + 2 + j) for j in range(n)])
     return p.g
+def flagpole(q, H=22):
+    """Tall tapered mast in front of the pyramid with the national flag hanging in folds; height read off a photograph."""
+    k = 'c:#aeb4ba'; q.lathe(k, [(.36, 0), (.36, .04), (.3, .06), (.29, .3), (.27, 1), (.075, H), (0, H + .05)], 20); q.at(0, H + .1, 0).ball('gold', .11, 12, 8); y1 = H - 3.2; q.tube('zinc', [(0, y1 + .25, 0), (.42, y1 + .3, 0)], .03, 6); q.tube('iron', [(.36, y1 + .3, 0), (.36, 1.4, 0)], .008, 4)
+    n, m, L = 26, 18, 4.8; rows = [] # the hoist runs down the line, the fly falls beside it, so the stripes hang almost upright
+    for i in range(n + 1):
+        t = i / n; w = .5 + .42 * math.sin(PI * min(1, t * 1.15)) + .1 * t; rows.append([(.36 + (j / m - .28) * w * .95 + .1 * math.sin(t * 7), y1 + .2 - L * t - .5 * (j / m) * t ** .5 - .25 * math.sin(j / m * PI) * t, .17 * math.sin(j / m * 13 + t * 3.2) * (.35 + .65 * t) + .05 * math.sin(t * 9 + j)) for j in range(m + 1)])
+    for c, a in (('c:#c22b35', 0), ('c:#f1efe9', 6), ('c:#2f7a4d', 12)):
+        v = [r[j] for r in rows for j in range(a, a + 7)]; f = [(i * 7 + j, (i + 1) * 7 + j, (i + 1) * 7 + j + 1, i * 7 + j + 1) for i in range(n) for j in range(6)]; q.add(c, v, f); q.add(c, [(x, y, z - .008) for x, y, z in v], [g[::-1] for g in f])
 def build(city, roofs, mats, mk):
     F = city['furniture']; G = Ground(city); gy = lambda x, y: -.1 if G.road(x, y) else 0; it = []
     def place(k, l, turn=0): [it.append((k, T(q[0], gy(q[0], q[1]), -q[1], ry=(q[2] if len(q) > 2 else 0) + turn))) for q in l]
@@ -40,7 +48,7 @@ def build(city, roofs, mats, mk):
         if math.hypot(x - 5, y + 100) > 3: [it.append(('Kerékpártámasz', T(x - math.sin(a) * k * .8, gy(x, y), -(y + math.cos(a) * k * .8), ry=a))) for k in (-1, 0, 1)]
     mk({'Kandeláber': lamp(), 'Utcai lámpa': street(), 'Pad': bench(), 'Szemetes': binn(), 'Tűzcsap': hydrant(), 'Virágtartó': planter(), 'Jelzőlámpa': signal(), 'Kerékpártámasz': bike()}, it, I, 'Utcabútorok')
     p = P()
-    for x, y, a in F['flag']: q = p.at(x, 0, -y); q.lathe('zinc', [(.16, 0), (.16, .3), (.07, .34), (.03, 9)], 12); q.at(0, 9.06, 0).ball('gold', .09, 12, 8)
+    for x, y, a in F['flag']: q = p.at(x, 0, -y); flagpole(q)
     for x, y, a, n in F['stop']:
         q = p.at(x, gy(x, y), -y, ry=a); q.cyl('zinc', .035, .035, 2.85, 10); q.box('c:#1d4fa0', -.02, .02, 2.38, 2.82, .03, .47); q.box('c:#f4f4f2', -.024, .024, 2.5, 2.72, .12, .38); q.box('c:#f5f3ec', -.012, .012, 2.12, 2.34, .03, .95)
         if n and math.hypot(x, y) < 260: [text(q.at(s * .013, 0, .49, ry=s * PI / 2), n, 0, 2.19, 0, .11, 'black', ex=.001) for s in (-1, 1)]

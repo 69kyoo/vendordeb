@@ -103,7 +103,9 @@ three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures ar
 | Element | Status |
 | --- | --- |
 | Building footprints, streets, rails, squares, fountain outline, monuments' positions | Real, from OSM |
-| Great Church | Custom model. Plan real; heights and details measured from photographs, a few decimetres of error is likely. Clock dials are fixed at 14:50 |
+| Great Church | Custom model. Plan real; heights and details measured from photographs, a few decimetres of error is likely. Clock dials are fixed at 14:50. The sides, transepts and roof follow a photograph of the west side; the east side mirrors it. Floodlighting is a calculated approximation |
+| Glass pyramid, flagpole | Positions from OSM. Size, brick wall, rods, colours and the height of the pole estimated from one photograph; the faces are glossy panels, not see-through |
+| Hotel wings, paving colours, fountain bollards | Shapes and window rhythm estimated from a photograph taken from the tower; shop bands carry no names |
 | Building heights | 23 measured from photographs, 24 from OSM storey counts, **431 estimated** |
 | Facades | Main frontages modelled from the photographs above, dimensions estimated. **All other facades are generic and invented** |
 | Roof shapes | Estimated, except where photographs show them |
