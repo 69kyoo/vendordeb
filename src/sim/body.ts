@@ -18,10 +18,12 @@ export class Body {
   readonly group = new THREE.Group(); private mixer: THREE.AnimationMixer; private act = {} as Record<Clip, THREE.AnimationAction>; private w: Record<Clip, number> = { idle: 1, walk: 0, jog: 0, run: 0, sprint: 0, sit: 0 }
   private bones: Record<string, THREE.Bone> = {}; private legs: Leg[] = []; private yaw = NaN; private hip = 0; private shift = new THREE.Vector2(); private air = 0; private t = 0; private turning = false
   private shown = true; private wanted = false; private fly = 0; private leanF = 0; private leanS = 0
+  /** The recorded pose of every bone, before anything was solved on top of it. */ private pose: { b: THREE.Bone; p: THREE.Vector3; q: THREE.Quaternion }[] = []; private rest = new THREE.Quaternion(); private look = new THREE.Quaternion()
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private tmp = [v(), v(), v(), v(), v(), v(), v(), v()]
   private constructor(scene: THREE.Group, clips: THREE.AnimationClip[], readonly materials: THREE.Material[], private head: { mesh: THREE.SkinnedMesh; ghost: THREE.Material; real: THREE.Material[] }, private ground: (x: number, y: number) => number) {
     const inner = scene; inner.scale.setScalar(0.01); this.group.add(inner); this.group.rotation.order = 'YXZ'
     inner.traverse((o) => { if ((o as THREE.Bone).isBone) this.bones[o.name.replace('Bip01_', '')] = o as THREE.Bone })
+    this.group.updateMatrixWorld(true); this.bones.Head.getWorldQuaternion(this.rest); for (const b of Object.values(this.bones)) this.pose.push({ b, p: b.position.clone(), q: b.quaternion.clone() })
     this.mixer = new THREE.AnimationMixer(inner); for (const n of CLIPS) { const a = (this.act[n] = this.mixer.clipAction(clips.find((c) => c.name === n)!)); a.timeScale = 0; a.enabled = true; a.setEffectiveWeight(n === 'idle' ? 1 : 0); a.play() }
     for (const [s, side] of [['L', 1], ['R', -1]] as const) this.legs.push({ thigh: this.bones[`${s}_Thigh`], calf: this.bones[`${s}_Calf`], foot: this.bones[`${s}_Foot`], lift: 0, side })
   }
@@ -58,7 +60,8 @@ export class Body {
     const want: Record<Clip, number> = { idle: 0, walk: 0, jog: 0, run: 0, sprint: 0, sit: 0 }, order: Clip[] = ['walk', 'jog', 'run', 'sprint'], g = p.crouch > 0.3 ? Math.min(sp, SPEED.walk) : sp
     if (p.seat || p.sit > 0.5) want.sit = 1; else if (g < 0.9) { want.walk = g / 0.9; want.idle = 1 - want.walk } else if (g <= SPEED.walk) want.walk = 1; else for (let i = 1; i < 4; i++) if (g <= SPEED[order[i]] || i === 3) { const k = Math.min(1, (g - SPEED[order[i - 1]]) / (SPEED[order[i]] - SPEED[order[i - 1]])); want[order[i - 1]] = 1 - k; want[order[i]] = k; break }
     const e = damp(want.sit ? 6 : 12, dt); let cyc = 0, sum = 0; for (const n of CLIPS) { this.w[n] += (want[n] - this.w[n]) * e; const a = this.act[n], D = a.getClip().duration, u = p.phase - Math.floor(p.phase); a.setEffectiveWeight(this.w[n]); a.time = n === 'idle' || n === 'sit' ? (this.t % D) : u * D; if (n !== 'sit') { cyc += CYCLE[n] * this.w[n]; sum += this.w[n] } }
-    this.mixer.update(0)
+    // three.js leaves a bone alone while its recorded value stays the same, as it does in the air: without going back to the recorded pose, every turn below would add to the last frame's
+    for (const o of this.pose) { o.b.position.copy(o.p); o.b.quaternion.copy(o.q) } this.mixer.update(0); for (const o of this.pose) { o.p.copy(o.b.position); o.q.copy(o.b.quaternion) }
     const G = this.group; G.position.set(p.pos[0], p.level, -p.pos[1]); G.rotation.set(0, this.yaw + Math.PI - this.hip, 0); G.updateMatrixWorld(true)
     const F = this.tmp[6].set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), R = this.tmp[7].set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)) // facing and right in world space
     // remember where the recorded step puts the ankles
@@ -86,8 +89,12 @@ export class Body {
       const w = this.fly, sway = Math.sin(this.t * 1.3) * 0.05; this.turn(B.Pelvis, R, -this.leanF); this.turn(B.Pelvis, F, this.leanS)
       this.legs.forEach((l) => { const a = l.side > 0, k = 1 - Math.min(1, Math.abs(this.leanF)) * 0.7; this.turn(l.thigh, R, ((a ? 0.42 : 0.1) * k + (a ? sway : -sway)) * w); this.turn(l.calf, R, -((a ? 0.75 : 0.38) * k + 0.08 - sway) * w); this.turn(l.foot, R, -0.45 * w) })
     }
-    // seen from outside, the head looks where the player looks
-    if (this.shown) { const up = Math.max(-0.75, Math.min(0.75, p.pitch)) * 0.75 + bend * 0.6 + this.leanF * 0.75, side = Math.max(-0.9, Math.min(0.9, wrap(p.yaw - this.yaw))) * 0.7; for (const [b, k] of [[B.Neck, 0.4], [B.Head, 0.6]] as const) { this.turn(b, Y, side * k); this.turn(b, R, up * k) } }
+    // seen from outside, the head faces exactly where the camera looks, as far as a neck can turn; the neck takes part of the way
+    if (this.shown) {
+      const yaw = this.yaw + Math.max(-1.25, Math.min(1.25, wrap(p.yaw - this.yaw))), up = Math.max(-0.95, Math.min(0.95, p.pitch)), side = this.tmp[5].set(Math.cos(yaw), 0, -Math.sin(yaw))
+      this.look.setFromAxisAngle(side, up).multiply(this.q3.setFromAxisAngle(Y, yaw + Math.PI)).multiply(this.rest)
+      for (const [b, k] of [[B.Neck, 0.4], [B.Head, 1]] as const) { B.Head.getWorldQuaternion(this.q2); this.q3.copy(this.look).multiply(this.q2.invert()); if (this.q3.w < 0) this.q3.set(-this.q3.x, -this.q3.y, -this.q3.z, -this.q3.w); this.q1.identity(); this.q3.slerp(this.q1, 1 - k); this.world(b, this.q3) }
+    }
     // keep the neck under the eyes without copying every sway of the recording
     const neck = this.at(B.Neck, this.tmp[0]), gap = 0.1 + 0.085 * Math.min(1.3, down) + 0.05 * p.crouch, nx = p.pos[0] + F.x * -gap - neck.x, nz = -p.pos[1] + F.z * -gap - neck.z, k = dt ? damp(9, dt) : 1; this.shift.x += (nx - this.shift.x) * k; this.shift.y += (nz - this.shift.y) * k
     G.position.x += this.shift.x; G.position.z += this.shift.y; if (p.sit > 0) G.position.y += 0.02 * p.sit; G.updateMatrixWorld(true)
@@ -101,5 +108,6 @@ export class Body {
     this.q3.setFromUnitVectors(K.sub(H).normalize(), v().copy(nk).sub(H).normalize()); this.world(l.thigh, this.q3); this.at(l.calf, K); this.at(l.foot, A); this.q3.setFromUnitVectors(A.sub(K).normalize(), na.sub(K).normalize()); this.world(l.calf, this.q3)
     l.calf.getWorldQuaternion(this.q2); l.foot.quaternion.copy(this.q2.invert().multiply(footRot)); l.foot.updateMatrixWorld(true)
   }
+  /** Where the face points, for the tests. */ gaze() { const q = this.bones.Head.getWorldQuaternion(new THREE.Quaternion()).multiply(this.rest.clone().invert()); return v().set(0, 0, 1).applyQuaternion(q) }
   /** Ankle positions, for the tests. */ feet() { return this.legs.map((l) => this.at(l.foot, v()).toArray()) }
 }

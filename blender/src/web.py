@@ -6,24 +6,28 @@ from mats import lin
 CELL = 48; FAR = 330
 SKIP = {'Fák', 'Növényzet'}; SKIP_OBJ = ('Távoli talaj',)
 TEX = {'walk', 'yard', 'foot', 'cycle', 'lane', 'road', 'soil', 'grass', 'roof0', 'roof1', 'roof2', 'roof3'}
-OWN = {'glass', 'pglass', 'water', 'foam', 'dial', 'dialW', 'img:medallion.png'}
-FLAT, PLASTER, MASONRY, PAVING, SEAM, MOSAIC, CRAZY, BRONZE, WOOD = range(9)
+OWN = {'glass', 'pglass', 'water', 'waterG', 'foam', 'dial', 'dialW', 'img:medallion.png'}
+FLAT, PLASTER, MASONRY, PAVING, SEAM, MOSAIC, CRAZY, BRONZE, WOOD, SETT = range(10)
 def F(c, rough=.5, metal=0, noise=.12): return [(c, rough), (c, metal), (c, FLAT), (noise, 0, 0, 0)]
 def PL(c, dirt=.35, rough=.88, scale=2.6): return [(c, rough), (c, 0), (c, PLASTER), (dirt, scale, 0, 0)]
 def MA(a, b, m, w, h, g): return [(a, .9), (b, 0), (m, MASONRY), (w, h, g, 0)]
 def PV(l, g, stripe, slab=(.6, .3)): return [(l, .72), (g, 0), ('#5f594e', PAVING), (*stripe, *slab)]
+def SE(x, y, a='#bdb7a8', b='#8e9aa3', c='#a4aa93'): return [(a, .75), (b, 0), (c, SETT), (.2, .19, x, -y)] # setts in rings round a centre, city metres
+def MO(a, b): return [(a, .22), (b, 0), ('#8f9a98', MOSAIC), (1, 0, 0, 0)] # 1: middle tone mixed from the two colours
 SPEC = {
+ 'settF': SE(-18.4, -63.5), 'settB': SE(-6.7, -90.4), 'settS': SE(39.34, -107.99), 'granite': PL('#c9c5ba', .3, .8, 1.2), 'brickW': MA('#b4552f', '#9c4526', '#b9aa95', .26, .075, .01), 'terraL': F('#c99a78', .8), 'blackS': F('#1b1c1f', .18),
+ 'mosaicG': MO('#15603f', '#2d55a5'), 'mosaicD': MO('#123f63', '#3d9aa0'), 'jointL': F('#9f9580', .95), 'mosaicT': MO('#1f8fb4', '#8fdbe6'), 'poolBlue': F('#2f6f9f', .3), 'poolT': F('#39bcd6', .3), 'poolD': F('#2c4a58', .5), 'hedgeL': F('#7f9f44', .8),
  'chWall': PL('#e9d083', .3), 'chTrim': PL('#edd890', .26), 'chWhite': PL('#e4e1d8', .42), 'chStone': PL('#a8a298', .6, .85, 1.8), 'chRoof': [('#474c53', .55), ('#33373c', .3), ('#474c53', SEAM), (.55, 0, 0, 0)], 'joint': F('#4d483f', .95),
  'pyrBlue': F('#6fa9cc', .08, 0, .15), 'pyrClear': F('#a9bfb0', .08, 0, .15), 'brickD': MA('#6f2d24', '#5e261f', '#54433c', .26, .075, .008),
  'copper': F('#221d1b', .38, .55, .5), 'verdigris': F('#6d8f6f', .55, .3, .4), 'gold': F('#d9a53a', .28, .95, .1), 'brass': F('#b18a45', .3, .9), 'iron': F('#1d1e1e', .45, .6, .2), 'zinc': F('#8d9294', .42, .75, .3), 'louvre': F('#6b3429', .6, 0, .3), 'door': F('#3b2318', .42, 0, .35), 'frame': F('#2b2f30', .5), 'terra': F('#a65a3a', .8),
- 'roomLit': F('#2a251e', 1, 0, 0), 'curtain': F('#d9d5ca', 1, 0, 0), 'lamp': F('#efe9d6', .25), 'square': PV('#d0b785', '#b9a988', (4.8, 1.2)), 'tram': PV('#ccb484', '#bbab8b', (6, .35), (1.2, .6)), 'platform': PV('#cec5af', '#dad3c3', (3, .3), (.4, .2)),
+ 'roomLit': F('#2a251e', 1, 0, 0), 'curtain': F('#d9d5ca', 1, 0, 0), 'lamp': F('#efe9d6', .25), 'square': PV('#cbbc9b', '#a3a8a8', (4.8, 1.2)), 'tram': PV('#ccb484', '#bbab8b', (6, .35), (1.2, .6)), 'platform': PV('#cec5af', '#dad3c3', (3, .3), (.4, .2)),
  'ringPave': PV('#beb8a9', '#beb8a9', (4, .01), (.2, .2)), 'slate': F('#4b5058', .55, .1, .35), 'sheetL': F('#a59d8c', .6, .2, .4), 'tentW': F('#efece3', .9, 0, .12), 'shopRed': F('#b5302c', .45, 0, .15), 'ashlarL': MA('#cdc2ac', '#c3b7a0', '#a89d88', 1.2, .6, .006),
  'curb': PL('#a9a59b', .4, .85, 1.6), 'paint': F('#dedcd2', .7, 0, .5), 'rail': F('#8f8a84', .25, .95, .5), 'groove': F('#15130f', .9), 'castiron': F('#4a4643', .5, .7, .4), 'marble': PL('#d5cfc1', .4, .55, 2), 'whiteStone': PL('#dfdace', .35, .6, 2),
- 'bronze': [('#2c241c', .42), ('#5d7a68', .65), ('#2c241c', BRONZE), (0, 0, 0, 0)], 'crazy': [('#c9d0cc', .3), ('#eef0ec', 0), ('#6f7a77', CRAZY), (0, 0, 0, 0)], 'mosaic': [('#1f7f9c', .25), ('#bfe3df', 0), ('#c9cdc6', MOSAIC), (0, 0, 0, 0)],
+ 'bronze': [('#2c241c', .42), ('#5d7a68', .65), ('#2c241c', BRONZE), (0, 0, 0, 0)], 'crazy': [('#c3c5b4', .35), ('#dedccb', 0), ('#98a093', CRAZY), (0, 0, 0, 0)], 'mosaic': [('#1f7f9c', .25), ('#bfe3df', 0), ('#c9cdc6', MOSAIC), (0, 0, 0, 0)],
  'lampiron': F('#56646b', .42, .35, .3), 'greenPaint': F('#1f3d2e', .38, .1, .2), 'wood': [('#6b4328', .55), ('#a06f42', 0), ('#6b4328', WOOD), (0, 0, 0, 0)], 'cloth': F('#cfc5b0', .95, 0, .2), 'clothG': F('#1e5b45', .9, 0, .25), 'black': F('#141414', .5),
  'chimney': MA('#9a5238', '#7e4430', '#a59a8a', .26, .075, .008), 'brickY': MA('#a68d5e', '#927a50', '#8a7c62', .25, .07, .007), 'brickO': MA('#dda872', '#d29c66', '#e2cba6', .28, .08, .007), 'ashlarG': MA('#a29b8e', '#8f887b', '#6d675c', 1.05, .42, .01), 'ashlarB': MA('#9d9386', '#857b6e', '#6b6358', .8, .38, .01), 'brickR': MA('#8d3f2c', '#7c3625', '#a39483', .26, .075, .008), 'brickP': MA('#7d6660', '#6f5a55', '#8d7f78', .25, .07, .006),
  'concrete': PL('#bdbab0', .5, .9, 2.4), 'timber': F('#4b2a22', .6, 0, .3), 'soffit': F('#7b6a58', .8), 'farglass': F('#20282c', .12, 0, .1),
- 'tw': F('#eceeed', .18, 0, .1), 'tb': F('#0a5cc4', .18, 0, .1), 'ty': F('#f09000', .2, 0, .1), 'rubber': F('#101112', .75), 'seat': F('#254b7d', .7), 'led': F('#fff3cf', .1), 'amber': F('#ffb03a', .3), 'hedgeCore': F('#2c4418', 1), 'hedge': F('#47652a', .8), 'ivy': F('#4f7032', .8), 'fl0': F('#c93a48', .7), 'fl1': F('#f2efe9', .7), 'fl2': F('#e8b030', .7), 'bark': F('#5a4a3a', .95),
+ 'tw': F('#eceeed', .18, 0, .1), 'tb': F('#0a5cc4', .18, 0, .1), 'ty': F('#f09000', .2, 0, .1), 'rubber': F('#101112', .75), 'seat': F('#254b7d', .7), 'led': F('#fff3cf', .1), 'amber': F('#ffb03a', .3), 'hedgeCore': F('#3a5820', 1), 'hedge': F('#587a31', .8), 'ivy': F('#4f7032', .8), 'fl0': F('#c93a48', .7), 'fl1': F('#f2efe9', .7), 'fl2': F('#e8b030', .7), 'bark': F('#5a4a3a', .95),
 }
 ROOM = ['#0b0a09', '#14120f', '#1d1a16', '#3a3126']; CURT = ['#cfcabd', '#e8e4da', '#dcd7cb', '#b9b3a4']
 # What shines after dark, read by the game: floodlit church walls, lamp glass, church windows lit from inside

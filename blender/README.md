@@ -24,24 +24,61 @@ A VENDORDEB ebből a modellből tölti be a teret. Változtatás után két lép
 node tools/pack_map.mjs
 ```
 
-Az export a szkriptekből épít, ezért a `.blend` fájlban kézzel végzett módosítás nem kerül át. A fák, sövények és virágágyak a játékban a saját, távolság szerint egyszerűsödő változatukkal jelennek meg.
+Az export a szkriptekből épít, ezért a `.blend` fájlban kézzel végzett módosítás nem kerül át. A fák, a feltérképezett sövények és a virágágyak a játékban a saját, távolság szerint egyszerűsödő változatukkal jelennek meg; a nyírt bokrok és sövénytömbök a modellből jönnek.
 
 Az újraépítés felülírja a `.blend` fájlt. Ha kézzel módosítod, mentsd más néven.
+
+## Modulok (`src/`)
+
+A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `ground`, `houses`, `monuments`, `places`, `furniture`, `tram`, `plants`.
+
+| Fájl | Tartalom |
+| --- | --- |
+| `church.py` | Nagytemplom |
+| `ground.py` | burkolatok, úttestek, szegélyek, felfestések, sínek |
+| `houses.py` | épületek; az Aranybika portikusza fölötti íves oromzat a bikával |
+| `monuments.py` | szobrok, a főnix alakja, üvegpiramis, pavilon, terasz |
+| `places.py` | egyenként újramodellezett helyszínek, lásd lent |
+| `furniture.py`, `tram.py`, `plants.py` | utcabútorok, villamos, növényzet |
+| `lib.py`, `mats.py`, `matlib.py` | geometriai eszközök, anyagok |
+| `scene.py`, `shots.py` | kamerák és fények, képek készítése |
+| `web.py` | export a játéknak, az anyagok játékbeli táblázatával (`SPEC`) |
+
+### `places.py`
+
+- Főnix-szökőkút: magasított medence, félhold alakú medence, oszlop, domborműves fal, korlát, gránit pollerek, mozaikoszlopok, vízsugarak. A madarat a `monuments.py` `phoenix` függvénye adja.
+- Délkeleti medence: türkiz medence, talapzatos tál, vízsugarak.
+- Nyírt bokrok a kerek ágyásban, nyírt sövénytömbök a Kossuth-szobor mögött, gránitszegély a gyepek és a virágágy körül.
+- Kerti fal és íves kapu a templomnál (`wall_by_church`; a `monuments.py` hívja meg, mert az üvegpiramis helyi koordináta-rendszerében épül).
+- Kerti lámpák, padok, virágládák, háromkarú lámpa, szemetesek, kávézóbútor, köztük a Csapó utcai sarok berendezése.
+
+Új anyagok a `matlib.py`-ban, játékbeli párjuk a `web.py` `SPEC` táblázatában:
+
+- `settF`, `settB`, `settS`: kiskockakő a Főnix-kútnál, a bokroknál és a délkeleti medencénél. A játékban a kövek körgyűrűkben futnak; a gyűrűk középpontja a paletta sorában van (`SE(x, y)`). A Blender-képeken ugyanez a felület egyenes sorú burkolat.
+- `mosaicG`, `mosaicT`: zöldeskék és türkiz mozaik a meglévő kék `mosaic` mellett.
+- Továbbá `granite`, `brickW`, `terraL`, `blackS`, `poolBlue`, `poolT`, `poolD`, `hedgeL`.
+
+**Több helyen szereplő számok.** Ha a `places.py`-ban változnak, ezeket is át kell írni:
+
+- a gyűrűk középpontja: `web.py`, `SPEC` (`settF`, `settB`, `settS`);
+- a Főnix-kút középpontja, a medencék sugarai és magasságai, valamint a mozgó cseppek vízsugarai mindkét kútnál: `src/sim/world/fountain.ts`. A játék ebből számolja az ütközést is. A délkeleti medence közepét mindkét oldal az OSM-körvonalból számolja.
 
 ## Mi valós, mi közelítés
 
 | Elem | Forrás |
 | --- | --- |
-| Alaprajzok, utak, sínek, szobrok, padok, kerítések helye | OpenStreetMap |
+| Alaprajzok, utak, sínek, szobrok, kerítések, a két medence körvonala, a padok többsége | OpenStreetMap |
 | Nagytemplom | OSM-alaprajz, fotókról leolvasott magasságok; a díszek kézzel modellezettek |
-| A tér körüli homlokzatok (Árkád Kávézó, sárga ház, szürke és zöld ház, Aranybika, Kálvin téri üzletközpont stb.) | szabad licencű fotók alapján, tengelyenként modellezve; a méretek becsültek |
+| A tér körüli homlokzatok (Árkád Kávézó, sárga ház, szürke, barna és zöld ház, Hatvan utca 1. a toronnyal, Aranybika, Kálvin téri üzletközpont stb.) | szabad licencű fotók alapján, tengelyenként modellezve; a méretek becsültek |
 | Többi ház | OSM-alaprajz, **általános, kitalált homlokzat** |
-| Szobrok, főnix | **szabad mintázás**, nem az eredeti alkotások másolata |
+| Szökőkutak | OSM-körvonal; formájuk és anyaguk szabad licencű fotók alapján, a méretek becsültek. A Főnix-kút süllyesztett közepe a talaj szintjén van, mert a játék talaja sík |
+| Nyírt sövénytömbök, kerti fal és kapu, kerti lámpák, virágládák, kávézóbútor | szemre elhelyezve, becsült méretekkel |
+| Szobrok, főnix, a kút domborműves fala | **szabad mintázás**, nem az eredeti alkotások másolata |
 | Villamos | fotó alapján, egyszerűsített belsővel; a kocsibeosztás közelítés |
 | Fák, kandeláberek | helyük OSM-ből, a toronyból készült fotóról vagy ismétlődő kiosztásból; alakjuk általános |
 | Távoli talaj | csak színfolt, nincs mögötte adat |
 
-Google Maps- vagy Street View-adat nincs benne.
+Google Maps- vagy Street View-adat nincs benne. A felhasználótól kapott Street View-képernyőképek csak azt mutatták meg, melyik helyekről van szó; nem mértünk róluk, és textúrának sem használtuk őket. A helyszínenkénti részletezés a `docs/ASSETS.md` 8. pontjában van.
 
 ## Licencek
 

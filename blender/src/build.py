@@ -15,7 +15,7 @@ def mk_inst(protos, items, root, c, names=None):
     for i, (k, M) in enumerate(items): obj((names or {}).get(k, k), me[k], root @ M, c)
 def log(*a): print(f'[{time.time() - t0:6.1f}s]', *a, flush=True)
 if not only or 'church' in only: import church; church.build(city, roofs, material, mk_inst); log('church')
-for name in ('ground', 'houses', 'monuments', 'furniture', 'tram', 'plants'):
+for name in ('ground', 'houses', 'monuments', 'places', 'furniture', 'tram', 'plants'):
     if not only or name in only: importlib.import_module(name).build(city, roofs, material, mk_inst); log(name)
 import houses; houses.flush(material)
 import scene; scene.setup(args); scene.view()

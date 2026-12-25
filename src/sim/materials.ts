@@ -35,7 +35,8 @@ function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false) {
 }
 /**
  * Everything that is not photographed shares one material. A small table holds the colours of the Blender materials,
- * and the pattern number picks plaster, masonry, paving slabs, standing seams, mosaic, marble, bronze or wood.
+ * and the pattern number picks plaster, masonry, paving slabs, standing seams, mosaic, marble, bronze, wood or setts laid in rings.
+ * `grainT` adds photographed grain on top: granite in the red channel (five by five tiles), plaster in the green one.
  */
 const PATTERN = /* glsl */ `
 vec4 vdA=texelFetch(palT,ivec2(0,vdRow),0),vdB=texelFetch(palT,ivec2(1,vdRow),0),vdC=texelFetch(palT,ivec2(2,vdRow),0),vdD=texelFetch(palT,ivec2(3,vdRow),0);
@@ -46,17 +47,22 @@ if(vdK==0){vdCol=mix(vdCol,vec3(.038,.033,.028),smoothstep(.42,.85,mid)*vdD.x);v
 else if(vdK==1){
  vec2 u=q/vdD.y;vec3 n=textureGrad(plasterN,u,gx/vdD.y,gy/vdD.y).xyz*2.-1.;float keep=1.-smoothstep(.01,.05,px);vdBump=(T*n.x+B*n.y)*.55*keep;vdCol*=.9+.2*mid;
  float st=vdNoise(vec2(q.x*3.2,q.y*.24))*.6+vdNoise(vec2(q.x*9.,q.y*.5))*.4;if(abs(vdNn.y)<.6)vdCol=mix(vdCol,mix(vdCol,vec3(.156,.133,.105),.6),smoothstep(.5,1.,st)*vdD.x*.7);
- vdCol=mix(vdCol,mix(vdCol,vec3(.254,.22,.168),.55),smoothstep(.4,.75,big)*vdD.x*.5);}
+ vdCol=mix(vdCol,mix(vdCol,vec3(.254,.22,.168),.55),smoothstep(.4,.75,big)*vdD.x*.5);vdCol*=1.+(textureGrad(grainT,q/1.3,gx/1.3,gy/1.3).g-.5)*.8;}
 else if(vdK==2||vdK==3){
  vec2 w=vdK==2?vdD.xy:vdD.zw,p=q;vec3 a=vdCol,b=vdB.rgb;float gap=vdK==2?vdD.z:.006;
- if(vdK==3){const float C=cos(-1.43),S=sin(-1.43);p=vec2(q.x*C-q.y*S,q.x*S+q.y*C);p=vec2(dot(q,vec2(cos(1.43),-sin(1.43))),dot(q,vec2(sin(1.43),cos(1.43))));float f=fract(p.x/vdD.x)*vdD.x,band=smoothstep(0.,px+.002,f)*(1.-smoothstep(vdD.y-px-.002,vdD.y,f));a=mix(a,b,band);b=a*.93;}
+ if(vdK==3){const float C=cos(-1.43),S=sin(-1.43);p=vec2(q.x*C-q.y*S,q.x*S+q.y*C);p=vec2(dot(q,vec2(cos(1.43),-sin(1.43))),dot(q,vec2(sin(1.43),cos(1.43))));float f=fract(p.x/vdD.x)*vdD.x,band=smoothstep(0.,px+.002,f)*(1.-smoothstep(vdD.y-px-.002,vdD.y,f));float bh=vdHash(vec2(floor(p.x/vdD.x),3.7));b=mix(b,bh<.4?vec3(.27,.225,.17):vec3(.29,.33,.36),vdD.x>4.&&vdD.x<5.?.5:0.);a=mix(a,b,band);b=a*.9;}
  float r=floor(p.y/w.y);vec2 c=vec2(p.x/w.x+mod(r,2.)*.5,p.y/w.y),id=floor(c),g=abs(fract(c)-.5)*w;vec2 e=w*.5-g;float d=min(e.x,e.y),h=vdHash(id+.37),far=smoothstep(w.y*.35,w.y*1.2,px);
  vec3 stone=mix(a,b,h)*mix(vdK==3?.9+.2*vdHash(id*1.7+5.):.86+.24*vdHash(id*1.7+5.),1.,far);float j=(1.-smoothstep(gap*.5,gap*.5+max(.004,px),d))*(1.-smoothstep(w.y*.1,w.y*.5,px)*.82);
- vdCol=mix(stone,vdC.rgb,j*(vdK==3?.5:.9));vdCol*=.92+.16*mid;vec2 s=sign(fract(c)-.5);float k=(1.-smoothstep(0.,.018,d))*(1.-smoothstep(.004,.02,px));vdBump=(e.x<e.y?T*s.x:B*s.y)*k*.6;
+ {vec2 t=vdK==3?(floor(vec2(vdHash(id+7.7),vdHash(id+2.9))*5.)+.12+.76*fract(c))/5.:q/.9;float ts=vdK==3?.76/(5.*w.x):1./.9;vec2 gr=textureGrad(grainT,t,gx*ts,gy*ts).rg;stone*=1.+(vdK==3?gr.r-.5:gr.g-.5)*(vdK==3?1.15:.9);}
+ vdCol=mix(stone,vdC.rgb,j*(vdK==3?.62:.9));vdCol*=.92+.16*mid;vec2 s=sign(fract(c)-.5);float k=(1.-smoothstep(0.,.018,d))*(1.-smoothstep(.004,.02,px));vdBump=(e.x<e.y?T*s.x:B*s.y)*k*.6;
  if(vdK==3){vdCol=mix(vdCol*vec3(.8,.79,.77),vdCol*vec3(.45,.43,.41),smoothstep(.5,.78,vdFbm(q*.12))*.42);vdCol=mix(vdCol,vdCol*.45,smoothstep(.66,.8,vdFbm(q*1.7+9.))*.3);vdRough=clamp(.62+.3*vdFbm(q*.6),.4,.95);}else vdCol=mix(vdCol,vec3(.072,.061,.045),smoothstep(.45,.85,big)*.35);}
+else if(vdK==9){
+ vec2 p=vdW.xz-vdD.zw;float r=length(p),k0=floor(r/vdD.x),n=max(6.,floor(6.2832*(k0+.5)*vdD.x/vdD.y));vec2 c=vec2((atan(p.y,p.x)/6.2832+.5)*n+mod(k0,2.)*.5,r/vdD.x),id=vec2(mod(floor(c.x),n),k0),w=vec2(6.2832*r/n,vdD.x),e=w*.5-abs(fract(c)-.5)*w;float d=min(e.x,e.y),h=vdHash(id+.37),far=smoothstep(.06,.24,px),b=mod(floor(k0/4.),3.);
+ vec3 s=mix(vdCol,b<.5?vdCol*.93:b<1.5?vdB.rgb:vdC.rgb,.75);s*=mix(.78+.4*h,1.,far);vec2 t=(floor(vec2(h,vdHash(id+2.9))*5.)+.15+.7*fract(c))/5.;s*=1.+(textureGrad(grainT,t,gx*.7,gy*.7).r-.5)*1.1*(1.-far);
+ float j=(1.-smoothstep(.004,.004+max(.005,px),d))*(1.-smoothstep(.03,.12,px)*.8);vdCol=mix(s,vec3(.11,.1,.085),j*.72)*(.9+.2*mid);vdRough=.8;}
 else if(vdK==4){vdCol=mix(vdCol,vdB.rgb,smoothstep(.4,.8,big)*.4);float f=abs(fract(q.x/vdD.x)-.5)*vdD.x,k=1.-smoothstep(.018,.03,vdD.x*.5-f);vdBump=T*sign(fract(q.x/vdD.x)-.5)*k*.8*(1.-smoothstep(.02,.1,px));vdCol*=1.-.25*k*(1.-smoothstep(.02,.1,px));}
 else if(vdK==5||vdK==6){vec2 p=q*(vdK==5?28.:1.4);vec2 i=floor(p);float d1=9.,d2=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=i+vec2(x,y);float h=vdHash(o+.5);vec2 v=o+vec2(h,vdHash(o+17.3))-p;float l=dot(v,v);if(l<d1){d2=d1;d1=l;id=h;}else d2=min(d2,l);}
- float e=sqrt(d2)-sqrt(d1),j=(1.-smoothstep(.04,.1,e))*(1.-smoothstep(.3,1.2,px*(vdK==5?28.:1.4)));vdCol=vdK==5?mix(mix(vdCol,vec3(.063,.44,.508),smoothstep(0.,.5,id)),vdB.rgb,smoothstep(.55,1.,id)):mix(vdCol,vdB.rgb,vdFbm(q*2.2));vdCol=mix(vdCol,vdC.rgb,j);}
+ float e=sqrt(d2)-sqrt(d1),j=(1.-smoothstep(.04,.1,e))*(1.-smoothstep(.3,1.2,px*(vdK==5?28.:1.4)));vdCol=vdK==5?mix(mix(vdCol,vdD.x>.5?mix(vdCol,vdB.rgb,.5):vec3(.063,.44,.508),smoothstep(0.,.5,id)),vdB.rgb,smoothstep(.55,1.,id)):mix(vdCol,vdB.rgb,vdFbm(q*2.2));vdCol=mix(vdCol,vdC.rgb,j);}
 else if(vdK==7){float up=clamp(vdNn.y*.5+.5,0.,1.)*mid;vdCol=mix(vdCol,vdB.rgb,smoothstep(.22,.6,up)*.85);vdRough=.32+.3*mid;}
 else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+vdNoise(vec2(q.x*9.,q.y*140.))*.4;vdCol=mix(vdCol,vdB.rgb,mix(smoothstep(.25,.75,g),.5,smoothstep(.004,.03,px)));}
 }
@@ -81,11 +87,11 @@ if(flood>0.&&(vdD.w==1.&&vdK==1||vdK==3)){
   vdLit=tone*a*k;}
  totalEmissiveRadiance+=diffuseColor.rgb*vdLit*flood;
 }`
-function shared_(rows: number[][], plaster: THREE.Texture) {
+function shared_(rows: number[][], plaster: THREE.Texture, grain: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), pal = paletteTexture(rows)
   m.onBeforeCompile = (s) => {
-    s.uniforms.glow = shared.glow; s.uniforms.flood = shared.flood; s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;uniform float glow,flood;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
+    s.uniforms.glow = shared.glow; s.uniforms.flood = shared.flood; s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; s.uniforms.grainT = { value: grain }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;uniform sampler2D grainT;uniform float glow,flood;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vdRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vdMetal;').replace('#include <emissivemap_fragment>', NIGHT)
       .replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(vdBump,0.)).xyz);')
   }
@@ -120,8 +126,8 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   pbr('roof0', 'clay_roof_tiles_02', 2.4, '#d9ab98', 0.5, 1.3); pbr('roof1', 'grey_roof_tiles_02', 2.4, '#b9b0a8', 0.5); pbr('roof2', 'asphalt_02', 5, '#cfcbc3', 0.6); pbr('roof3', 'clay_roof_tiles_02', 2.4, '#a5796c', 0.5, 1.3)
   const picture = (key: string, file: string, p: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ map: tex(`textures/map/${file}`, true), roughness: 0.5, ...p }); m.onBeforeCompile = (s) => place(s); m.customProgramCacheKey = () => 'picture'; all[key] = m }
   picture('dial', 'dial_dark.png'); picture('dialW', 'dial_light.png'); picture('img:medallion.png', 'medallion.png', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-  all.uber = shared_(palette, tex('textures/painted_plaster_wall_nor.jpg', false))
+  all.uber = shared_(palette, tex('textures/painted_plaster_wall_nor.jpg', false), tex('textures/grain.jpg', false))
   all.glass = pane('#6f8188', 0.34); all.pglass = pane('#a9c6cc', 0.28); (all.pglass as THREE.Material).side = THREE.DoubleSide
-  all.water = liquid('#3f8fa6', 0.6); all.foam = liquid('#ffffff', 0.75, true)
+  all.water = liquid('#3f8fa6', 0.6); all.waterG = liquid('#7f9a8c', 0.42); all.foam = liquid('#ffffff', 0.75, true)
   return { all }
 }

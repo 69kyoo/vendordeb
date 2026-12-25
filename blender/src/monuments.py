@@ -3,6 +3,7 @@ import os, random, numpy as np, bpy
 from lib import *
 from houses import text, cornice, band
 import mats as MM
+from places import wall_by_church
 def model(name, k, M, mats, c='Szobrok', cut=None):
     b = open(os.path.join(MM.ROOT, 'blender/assets/models', name + '.bin'), 'rb').read(); nv, nt = np.frombuffer(b, np.uint32, 2); v = np.frombuffer(b, np.float32, nv * 3, 8).reshape(-1, 3); f = np.frombuffer(b, np.uint32, nt * 3, 8 + nv * 12).reshape(-1, 3)
     if cut: x = cut(v); f = f[~x[f].any(1)]
@@ -32,8 +33,7 @@ def build(city, roofs, mats, mk):
     # glass pyramid over the ruins: place from OSM, size and orientation read off a photograph (about half a metre of doubt)
     q = p.at(-44.18, 0, -50.79, ry=math.atan2(.347, .938)); br, wh = 'brickD', 'c:#e9eaea'; H0, b, hp = .78, 4.15, 3.0; r = random.Random(12)
     W = [(-6.0, -9.5), (6.9, -9.5), (6.9, 6.0), (-6.0, 6.0)]
-    for (x0, z0), (x1, z1) in zip(W, W[1:] + W[:1]): # low garden wall with a brick coping
-        a, e = sorted((x0, x1)), sorted((z0, z1)); q.box(br, a[0] - .19, a[1] + .19, -.05, .66, e[0] - .19, e[1] + .19); q.box(br, a[0] - .23, a[1] + .23, .66, .74, e[0] - .23, e[1] + .23)
+    wall_by_church(q, W)
     q.box(br, -b - .12, b + .12, -.05, H0 - .06, -b - .12, b + .12); q.box('zinc', -b - .1, b + .1, H0 - .06, H0, -b - .1, b + .1); ap = Vector((0, H0 + hp, 0)); cs = [Vector(c) for c in ((-b, H0, b), (b, H0, b), (b, H0, -b), (-b, H0, -b))]
     for i in range(4): # south, east, north, west
         A, B = cs[i], cs[(i + 1) % 4]; mid = (A + B) / 2; u = (B - A).normalized(); q.add('pyrClear' if i in (0, 2) else 'pyrBlue', [A, B, ap], [(0, 1, 2)]); at = lambda s, t: mid.lerp(ap, t) + u * (s * b * (1 - t))
@@ -53,7 +53,6 @@ def build(city, roofs, mats, mk):
         for _ in range(420): a = r.random() * 2 * PI; e = r.random() * 2 - 1; c = math.sqrt(1 - e * e); d = r.uniform(.24, .47); k.at(math.cos(a) * c * d, .95 + e * d * .85, math.sin(a) * c * d, ry=r.random() * 6, rx=r.random() * 6).add('hedge', [(-.035, 0, 0), (0, -.012, .075), (.035, 0, 0), (0, .012, -.075)], [(0, 1, 2, 3)])
     # medallion
     n = 64; p.add('img:medallion.png', [(-24.2 + math.cos(2 * PI * i / n) * 1.75, .006, 11.1 - math.sin(2 * PI * i / n) * 1.75) for i in range(n)], [tuple(range(n))], [[(.5 + math.cos(2 * PI * i / n) / 2, .5 + math.sin(2 * PI * i / n) / 2) for i in range(n)]])
-    fountain(p, city, mats); bushes(p, city, mats)
     # kiosk
     q = p.at(5, 0, 100); g = 'greenPaint'; q.lathe(g, [(1.3, 0), (1.3, .15), (1.22, .2), (1.22, 2.5), (1.35, 2.55), (1.6, 2.62), (1.62, 2.75), (1.55, 2.8)], 8); q.lathe('copper', [(1.55, 2.8), (1.2, 3.0), (.7, 3.35), (.3, 3.7), (.12, 3.78), (.1, 3.95)], 8); q.at(0, 4.05, 0).ball('gold', .13, 12, 8)
     for i in range(8): f = q.at(ry=PI / 8 + i * PI / 4).at(0, 0, 1.22 * math.cos(PI / 8)); f.box('room', -.36, .36, 1.0, 2.2, .005, .01); f.box('glass', -.36, .36, 1.0, 2.2, .012, .02); f.ring(g, O(0, .94, 2.26, .84).path(), O(0, 1.0, 2.2, .72).path(), 0, .06); f.box(g, -.018, .018, 1, 2.2, .01, .045); f.cham(g, -.36, .36, .3, .84, 0, .04, .03); f.box('gold', -.4, .4, 2.36, 2.39, 0, .02); [cons_(f, s * .43) for s in (-1, 1)]
@@ -101,57 +100,6 @@ def phoenix(p):
         for row, (n, L0, L1, wd, off) in enumerate(((13, .62, 1.0, .085, 0), (12, .42, .6, .075, .03), (11, .24, .34, .06, .06))):
             for i in range(n): t = i / (n - 1); q = c[min(len(c) - 1, int(t * (len(c) - 1)))]; ang = 2.15 - 1.35 * t; feather(w.at(q.x, q.y, q.z + s * off, rz=ang + r.uniform(-.03, .03), s=(1, 1, s)), L0 + (L1 - L0) * t, wd, .1)
     for i in range(7): feather(p.at(-.3, .3, (i - 3) * .05, rz=1.75 + .1 * abs(i - 3), ry=(i - 3) * .06), .75 - .05 * abs(i - 3), .07, .2)
-def bushes(p, city, mats):
-    """Paved ring and bollards by the fountain and the clipped shrubs of the tower photograph; places read off that picture, about 2 m accurate."""
-    C_, R0, R1 = (-19.3, -63.4), 9.3, 11.6; n = 60; at = lambda r, a: (C_[0] + math.cos(a) * r, .007, -(C_[1] + math.sin(a) * r)); A = [math.radians(-88 + 170 * i / n) for i in range(n + 1)]
-    p.add('ringPave', [at(r, a) for r in (R0, R1) for a in A], [(i, n + 1 + i, n + 2 + i, i + 1) for i in range(n)])
-    for r in (R0, R1): p.add('curb', [(x, .014, z) for x, _, z in (at(r + e, a) for e in (-.08, .08) for a in A)], [(i, n + 1 + i, n + 2 + i, i + 1) for i in range(n)])
-    for i in range(8): x, _, z = at(10.45, math.radians(-4 + i * 11.5)); p.at(x, 0, z).lathe('castiron', [(.14, 0), (.14, .06), (.1, .1), (.095, .42), (.13, .46), (.13, .5), (.08, .58), (0, .61)], 14)
-    lf = P(); r = random.Random(21)
-    def leaf(q, n_): a = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1))); lf.at(Matrix.Translation(q) @ (Vector(n_) + a * .35).to_track_quat('Z', 'Y').to_matrix().to_4x4()).add('hedge', [(-.05, 0, 0), (0, -.03, .012), (.05, 0, 0), (0, .03, .012)], [(0, 1, 2, 3)])
-    def clump(x, y, h, R, sy, N):
-        p.at(x, h, -y, s=(R - .06, sy - .06, R - .06)).ball('hedgeCore', 1, 20, 14)
-        for i in range(N): v = 1 - 2 * (i + .5) / N; a = i * 2.39996; e = math.sqrt(1 - v * v); m = 1 + r.uniform(-.03, .05); leaf((x + math.cos(a) * e * R * m, h + v * sy * m, -y + math.sin(a) * e * R * m), (math.cos(a) * e, v, math.sin(a) * e))
-    X, Y = -6.7, -90.4; q = p.at(X, 0, -Y); q.lathe('curb', [(1.95, 0), (1.95, .16), (1.78, .18), (1.75, .1)], 40); q.lathe('soil', [(0, .12), (1.76, .1)][::-1], 40)
-    for i in range(5): a = i * 2 * PI / 5; clump(X + math.cos(a) * .95, Y + math.sin(a) * .95, .72, .72, .68, 900)
-    clump(X, Y, 1.35, .85, 1.0, 1200)
-    x, y, R, H = -39.0, 1.3, 1.45, 3.3; q = p.at(x, 0, -y); q.lathe('hedgeCore', [(R - .06, 0), (R - .06, H - .12), (R - .2, H - .05), (0, H - .04)], 28)
-    for i in range(5200): a = r.random() * 2 * PI; m = R + r.uniform(-.03, .05); leaf((x + math.cos(a) * m, r.random() * H, -y + math.sin(a) * m), (math.cos(a), 0, math.sin(a)))
-    for i in range(1300): a = r.random() * 2 * PI; e = math.sqrt(r.random()) * R; leaf((x + math.cos(a) * e, H + r.uniform(-.03, .05), -y + math.sin(a) * e), (0, 1, 0))
-    x, y, w, d, H = -26.0, -43.2, 1.4, 1.0, 1.7; q = p.at(x, 0, -y); q.box('hedgeCore', -w + .06, w - .06, 0, H - .06, -d + .06, d - .06)
-    for i in range(3600):
-        u, v, t = r.uniform(-1, 1), r.random(), r.random() * (2 * w + 2 * d + 1.6); s = r.choice((-1, 1)); m = r.uniform(-.03, .05)
-        c, n_ = ((u * w, v * H, s * (d + m)), (0, 0, s)) if t < 2 * w else (((s * (w + m), v * H, u * d), (s, 0, 0)) if t < 2 * w + 2 * d else ((u * w, H + m, (2 * v - 1) * d), (0, 1, 0))); leaf((x + c[0], c[1], -y + c[2]), n_)
-    obj('Nyírt bokrok levelei', lf.g.mesh('Nyírt bokrok levelei', mats), c='Nyírt bokrok')
-def fountain(p, city, mats):
-    pool = next(ccw(r[0]) for r in city['regions']['water'] if len(r[0]) == 26); r = random.Random(4); g = P(); b = 'pl:#e6d9bd@.4'; w = 'whiteStone'
-    g.tris('water', [pool], 1.12); g.tris('mosaic', [pool], .5); g.sweep(b, pool, [(.12, 0), (.12, 1.02)]); g.sweep('mosaic', pool, [(-.24, 1.05), (-.24, .5)]); g.sweep(w, pool, [(.12, 1.02), (.34, 1.04), (.38, 1.1), (.38, 1.24), (.34, 1.3), (.24, 1.33), (-.16, 1.33), (-.22, 1.3), (-.24, 1.24), (-.24, 1.0)]); n = len(pool)
-    for i in range(n):
-        a, c = pool[i], pool[(i + 1) % n]; L = math.dist(a, c)
-        if L < .3: continue
-        f = g.at(frame(a, c)); m = max(1, round(L / 1.1))
-        for j in range(m + 1): x = L * j / m; f.run('joint', x - .003, x + .003, [(.12, 1.018), (.342, 1.038), (.382, 1.1), (.382, 1.24), (.342, 1.302), (.24, 1.332), (-.16, 1.332), (-.222, 1.302), (-.242, 1.24)]) if 0 < j < m else None; f.box('joint', x - .003, x + .003, 0, 1.02, .1, .1215)
-        f.box('joint', 0, L, .5, .505, .1, .1215)
-    X, Y = -18.31, -63.41; C_ = (-19.3, -63.4); R = 8.1; arc = [(C_[0] + math.cos(math.radians(201 + k / 40 * 91)) * R, C_[1] + math.sin(math.radians(201 + k / 40 * 91)) * R) for k in range(41)]
-    g.tris('crazy', [arc + [(X, Y)]], .05); g.tris('water', [arc + [(X, Y)]], .13); g.sweep(w, arc[::-1], [(-.28, 0), (-.31, .2), (-.28, .34), (-.18, .43), (0, .46), (.18, .43), (.28, .34), (.31, .2), (.3, .03)], closed=False)
-    for k in range(0, 41, 4): a = math.radians(201 + k / 40 * 91); q = g.at(arc[k][0], 0, -arc[k][1], ry=a); q.run('joint', -.32, .32, [(-.004, .1), (-.004, .462), (.004, .462), (.004, .1)]) if False else None
-    # centre column, bowl, gilded flames, phoenix
-    q = g.at(X, 0, -Y); q.lathe(w, [(.55, 0), (.55, .7), (.5, .78), (.44, .82), (.42, 2.05), (.46, 2.1), (.46, 2.2)], 32); q.lathe('mosaic', [(.42, 2.2), (.42, 2.45), (.46, 2.5)], 32); q.lathe('verdigris', [(.46, 2.5), (.44, 2.6), (.56, 2.8), (.7, 2.95), (.74, 3.02), (.66, 3.02), (.3, 2.95), (0, 2.95)], 32)
-    for i in range(110): a = i * 2.4; e = .12 + .56 * math.sqrt((i + .5) / 110); h = .5 + r.random() * .35; q.tube('gold', [(math.sin(a) * e * .8, 2.93, math.cos(a) * e * .8), (math.sin(a) * e * 1.05, 2.93 + h * .5, math.cos(a) * e * 1.05), (math.sin(a + .2) * e * .92, 2.93 + h, math.cos(a + .2) * e * .92)], lambda t: .07 * (1 - t) ** .7 + .004, 5, smooth=3)
-    phoenix(g.at(X, 3.3, -Y, ry=.75))
-    # coral-like mosaic wall on the left side
-    A, B = (-20.2, -63.7), (-26.4, -65.9); f = g.at(frame(A, B)); L = math.dist(A, B); top = lambda x: 1.0 + .16 * math.sin(x * 1.6) - .06 * x; f.prism('terra', [(0, 0), (L, 0), (L, .28)] + [(L * (1 - i / 12), .28 + .07 * math.sin(i)) for i in range(13)], -.22, .22, True)
-    f.tube('mosaic', [(L * i / 30, top(L * i / 30), 0) for i in range(31)], .17, 10)
-    for i in range(46): x = L * (i + .5) / 46; f.tube('pl:#c9a184@.5', [(x, .25, r.uniform(-.12, .12)), (x + r.uniform(-.25, .25), .55, r.uniform(-.14, .14)), (min(L, max(0, x + r.uniform(-.2, .2))), top(x) - .08, 0)], lambda t: .045 + .04 * abs(2 * t - 1), 7, smooth=4)
-    # steps beside the raised basin
-    # water: ballistic jets made of strands and droplets
-    def jet(x, y, z, vx, vy, vz, n, s=.03):
-        Tt = 2 * vy / 9.81; pts = [(x + vx * t, y + vy * t - 4.905 * t * t, z + vz * t) for t in [Tt * i / 14 for i in range(15)]]; g.tube('foam', pts, lambda t: s * (.6 + .8 * t) * (.8 + .4 * r.random()), 6)
-        for _ in range(n): t = Tt * r.random() ** .7; e = .05 + .16 * t; g.at(x + vx * t + r.gauss(0, e * .5), max(y, y + vy * t - 4.905 * t * t + r.gauss(0, e * .4)), z + vz * t + r.gauss(0, e * .5)).ball('foam', r.uniform(.006, .018), 5, 3)
-    for _ in range(9): jet(-22 + r.gauss(0, .06), 1.12, 60.2 + r.gauss(0, .06), r.gauss(0, .12), 6.4 - r.random() * 1.6, r.gauss(0, .12), 50, .035)
-    for k in range(9): a = math.radians(60 + k * 14); jet(C_[0] + math.cos(a) * 7, 1.12, -(C_[1] + math.sin(a) * 7), -math.cos(a) * 1.3, 3, math.sin(a) * 1.3, 24, .014)
-    for k in range(5): a = math.radians(215 + k * 15); jet(X + math.cos(a) * 1.1, .13, -(Y + math.sin(a) * 1.1), math.cos(a) * 1.5, 4.1, -math.sin(a) * 1.5, 34, .02)
-    obj('Főnix-szökőkút', g.g.mesh('Főnix-szökőkút', mats), c='Szökőkút')
 def kistemplom(mats):
     p = P(); k = 'whiteStone'; q = [(37, -310), (40, -321), (48, -318), (44.6, -307)]; q = ccw(q); h = 28.5
     for i in range(4):

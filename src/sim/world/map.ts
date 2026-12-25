@@ -32,7 +32,7 @@ export class TownMap {
   constructor(private file: MapFile, private mats: Record<string, THREE.Material>) { this.group.add(this.houses) }
   get solids() { return this.file.head.solids }
   private mat(f: string) { const m = this.mats[f]; if (!m) throw new Error(`Hiányzó anyag: ${f}`); return m }
-  private setup(o: THREE.Mesh, p: Part) { const thin = ['glass', 'pglass', 'water', 'foam'].includes(p.f); o.castShadow = !thin && p.c < 3; o.receiveShadow = p.f !== 'foam'; o.matrixAutoUpdate = false }
+  private setup(o: THREE.Mesh, p: Part) { const thin = ['glass', 'pglass', 'water', 'waterG', 'foam'].includes(p.f); o.castShadow = !thin && p.c < 3; o.receiveShadow = p.f !== 'foam'; o.matrixAutoUpdate = false }
   /** Yields the finished share so the loading screen can keep moving. */
   *build(): Generator<number> {
     const { head, body } = this.file, q = new THREE.Quaternion(); let n = 0

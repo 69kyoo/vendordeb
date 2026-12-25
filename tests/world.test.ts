@@ -28,7 +28,7 @@ describe('collision', () => {
 describe('data', () => {
   it('starts on open ground in front of the church', () => { expect(city.buildings.some((b) => inPolygon(...START, b.p))).toBe(false); const d = Math.min(...city.church.map((p, i) => segDist(...START, p, city.church[(i + 1) % city.church.length])[0])); expect(d).toBeGreaterThan(20); expect(d).toBeLessThan(60) })
   it('marks every building height as measured, levels or estimated', () => { for (const b of city.buildings) expect(['measured', 'levels', 'estimated']).toContain(b.src) })
-  it('credits every photograph with author and licence', () => { for (const c of JSON.parse(readFileSync('public/data/credits.json', 'utf8'))) { expect(c.author).toBeTruthy(); expect(c.license).toMatch(/^CC/); expect(c.page).toMatch(/^https:/) } })
+  it('credits every photograph with author and licence', () => { for (const c of JSON.parse(readFileSync('public/data/credits.json', 'utf8'))) { expect(c.author).toBeTruthy(); expect(c.license).toMatch(/^(CC|Public domain|GPL)/); expect(c.page).toMatch(/^https:/) } })
 })
 describe('Blender map', () => {
   const file = async () => { const b = readFileSync('public/data/map.vdm'); return openMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer) }

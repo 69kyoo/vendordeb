@@ -16,7 +16,7 @@ transformed.x+=(sin(uT*1.1+ph+position.y*.12)*.6+sin(uT*2.9+position.x*1.3+ph)*.
 transformed.z+=(cos(uT*.9+ph*1.7+position.y*.1)*.6+sin(uT*3.3+position.z*1.1)*.4)*amp;`
 /** Leaf cards: wind sway, soft normals, light shining through the leaves. */
 function leafMaterial(map: THREE.Texture, color: string, amp: string, translucency = 0.5) {
-  const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 1.45 })
+  const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 1.95 })
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = shared.time
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND.replace('WINDAMP', amp)}`)
@@ -53,7 +53,7 @@ export class Vegetation {
   /** Generates one species at a time so the loading screen can keep updating. */
   *generate(q: Quality): Generator<void> {
     const defs = [
-      { preset: 'Ash Medium', seed: 11, tint: '#839665', crown: 1 }, { preset: 'Aspen Medium', seed: 4, tint: '#889863', crown: 1 }, { preset: 'Oak Medium', seed: 21, tint: '#c6cfae', crown: 1 },
+      { preset: 'Ash Medium', seed: 11, tint: '#a9bf7c', crown: 1 }, { preset: 'Aspen Medium', seed: 4, tint: '#adc079', crown: 1 }, { preset: 'Oak Medium', seed: 21, tint: '#d3dfae', crown: 1 },
     ]
     for (let k = 0; k < defs.length; k++) {
       const d = defs[k], trees = this.c.trees.filter((t) => t[2] === k), sp: Species = { lods: [], height: 1, items: [] }
@@ -105,6 +105,23 @@ export class Vegetation {
       const inn = inset(poly, 0.8), xs = inn.map((v) => v[0]), ys = inn.map((v) => v[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), flowers = ['#c43a3a', '#f2efe9', '#e8b23a', '#d8628a']
       for (let i = 0; i < (x1 - x0) * (y1 - y0) * 60; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0); if (!inPolygon(x, y, inn)) continue; const f = r() < 0.16; if (f) c.set(flowers[Math.floor(vh(x, y) * 4)]); else c.setHSL(0.25, 0.45, 0.42 + r() * 0.2); card(x, 0.12 + r() * (f ? 0.32 : 0.2), -y, 0, 1, 0, f ? 0.05 : 0.09, c) }
     }
+    // flower beds without a hedge: white tulips edged with yellow by the statue (outline from OSM), a low mixed bed by the south-east pool (place read off a photograph)
+    const bp: number[] = [], bn: number[] = [], bc: number[] = [], tri = (v: number[][], ny: number) => { for (const q of v) { bp.push(...q); bn.push(0, ny, 0); bc.push(c.r, c.g, c.b) } }
+    const sow = (poly: P2[], per: number, kind: 'tulip' | 'mixed') => {
+      const p = ccw(poly), inn = inset(p, 0.25), core = inset(p, 1.1), xs = p.map((v) => v[0]), ys = p.map((v) => v[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), W = Math.max(...xs) - x0, H = Math.max(...ys) - y0
+      for (let i = 0; i < W * H * per; i++) {
+        const x = x0 + r() * W, y = y0 + r() * H, z = -y; if (!inPolygon(x, y, inn)) continue; const edge = !inPolygon(x, y, core), tall = kind === 'tulip' ? (edge ? 0.24 : 0.34) + r() * 0.08 : 0.14 + r() * 0.24
+        for (let k = 0; k < 4; k++) { const a = r() * 6.283, l = tall * (0.65 + r() * 0.35), d = 0.05 + r() * 0.07, w = kind === 'tulip' ? 0.018 : 0.03; c.setHSL(0.27 + r() * 0.05, 0.4, 0.16 + r() * 0.12); tri([[x - Math.sin(a) * w, 0, z + Math.cos(a) * w], [x + Math.sin(a) * w, 0, z - Math.cos(a) * w], [x + Math.cos(a) * d, l, z + Math.sin(a) * d]], 1) }
+        if (kind === 'tulip' && r() < 0.12) continue
+        c.set(kind === 'tulip' ? (edge ? '#f0bf22' : r() < 0.95 ? '#f6f3ea' : '#eec6cf') : ['#d8b13a', '#b8433a', '#a8643c', '#e4d27a'][Math.floor(vh(Math.floor(x * 1.3), Math.floor(y * 1.3)) * 4)]).multiplyScalar(0.8 + r() * 0.2)
+        const R = kind === 'tulip' ? 0.028 : 0.04, up = kind === 'tulip' ? 0.065 : 0.03, t = r() * 6 // a small cup of four petals
+        for (let k = 0; k < 4; k++) { const a = t + k * 1.571, b = a + 1.571; tri([[x, tall, z], [x + Math.cos(a) * R, tall + up, z + Math.sin(a) * R], [x + Math.cos(b) * R, tall + up, z + Math.sin(b) * R]], 0.9) }
+      }
+    }
+    for (const q of this.c.regions.bed ?? []) if (Math.hypot(q[0][0][0] + 39.9, q[0][0][1] - 23.2) < 2) sow(q[0], 46, 'tulip')
+    sow([[36.2, -118.6], [41.2, -120.2], [38.4, -125.6]], 70, 'mixed')
+    const bloom = new THREE.BufferGeometry(); bloom.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bloom.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); bloom.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3))
+    const flowers = new THREE.Mesh(bloom, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 })); flowers.receiveShadow = true; this.group.add(flowers)
     // hanging baskets on the big lamps and the planters: trailing foliage with blossoms
     const bunch = (x: number, y: number, z: number, R: number, n: number, sag: number) => { for (let i = 0; i < n; i++) { const t = r() * 6.283, v = r() * 1.5 - 0.5, q = Math.sqrt(Math.max(0, 1 - v * v)), k = R * (0.8 + r() * 0.35), f = r() < 0.3; if (f) c.set(r() < 0.75 ? '#d23a55' : '#f3e9ea'); else c.setHSL(0.24 + r() * 0.05, 0.42, 0.42 + r() * 0.2 + v * 0.1); card(x + Math.cos(t) * q * k, y + (v < 0 ? v * R * sag : v * R * 0.75), z + Math.sin(t) * q * k, Math.cos(t) * q, Math.max(v, 0), Math.sin(t) * q, f ? 0.045 : 0.075 + r() * 0.03, c) } }
     for (const [x, y, a = 0] of this.c.furniture.lampC) for (let k = 0; k < 6; k++) { const t = a + (k * Math.PI) / 3; bunch(x + Math.cos(t) * 0.74, 3.74, -y - Math.sin(t) * 0.74, 0.27, 110, 1.3) }
