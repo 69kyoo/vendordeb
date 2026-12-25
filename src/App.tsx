@@ -8,6 +8,7 @@ import { Credits } from './ui/Credits'
 import { Hud } from './ui/Hud'
 import { Loading } from './ui/Loading'
 import { Pause } from './ui/Pause'
+import { Trainer } from './ui/Trainer'
 import { loadSettings, saveSettings } from './settings'
 
 type Phase = 'landing' | 'leaving' | 'loading' | 'intro' | 'walking' | 'error'
@@ -21,7 +22,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('landing'), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false)
   const [settings, setSettings] = useState<Settings>(loadSettings), [credits, setCredits] = useState(false), [place, setPlace] = useState(''), [fps, setFps] = useState(0), [credit, setCredit] = useState(''), [error, setError] = useState('')
 
-  const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false), [game, setGame] = useState<GameView>(FREE), [banner, setBanner] = useState<{ id: number; e: GameEvent } | null>(null), [map, setMap] = useState(false)
+  const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false), [game, setGame] = useState<GameView>(FREE), [banner, setBanner] = useState<{ id: number; e: GameEvent } | null>(null), [map, setMap] = useState(false), [trainer, setTrainer] = useState(false)
   const event = useCallback((e: GameEvent | { type: 'slide' | 'vault' }) => {
     if (e.type === 'slide' || e.type === 'vault') { sfx(e.type); return }
     const g = e as GameEvent; sfx(e.type === 'finish' && e.record ? 'record' : e.type, e.type === 'gate' ? e.n : 0); setBanner((b) => ({ id: (b?.id ?? 0) + 1, e: g }))
@@ -57,7 +58,7 @@ export function App() {
     }
   }, [lock, settings, event])
   const change = useCallback((s: Settings) => { setSettings(s); saveSettings(s); sim.current?.setSettings(s) }, [])
-  const quit = useCallback(() => { run.current++; if (document.pointerLockElement) document.exitPointerLock(); sim.current?.dispose(); sim.current = null; setPhase('landing'); setLocked(false); setPrompt(null); setCard(null); setPlace(''); setStatus(CALM); setGame(FREE); setBanner(null); setMap(false) }, [])
+  const quit = useCallback(() => { run.current++; if (document.pointerLockElement) document.exitPointerLock(); sim.current?.dispose(); sim.current = null; setPhase('landing'); setLocked(false); setPrompt(null); setCard(null); setPlace(''); setStatus(CALM); setGame(FREE); setBanner(null); setMap(false); setTrainer(false) }, [])
   const restart = useCallback(() => { const s = sim.current; if (!s) return; setBanner(null); if (s.game.route && s.game.mode !== 'free') s.startRun(s.game.route.id); else s.restart(); lock() }, [lock])
   const race = useCallback((id: string) => { setBanner(null); setMap(false); sim.current?.startRun(id); lock() }, [lock]), leave = useCallback(() => { setBanner(null); sim.current?.leaveRun() }, [])
   const openMap = useCallback((on: boolean) => setMap(on), [])
@@ -73,7 +74,8 @@ export function App() {
       {(phase === 'loading' || phase === 'leaving' || phase === 'intro' || phase === 'error') && <Loading progress={progress.p} label={progress.label} done={phase === 'intro'} error={phase === 'error' ? error : ''} onRetry={() => void play()} onBack={quit} />}
       {showLanding && <Landing leaving={phase === 'leaving'} settings={settings} onChange={change} onPlay={play} onCredits={() => setCredits(true)} />}
       {phase === 'walking' && <Hud sim={sim} game={game} banner={banner} map={map} onMap={openMap} onAgain={restart} onLeave={leave} credit={credit} place={place} status={status} prompt={prompt} card={card} edge={edge} fps={fps} dim={paused} drag={drag} keys={settings.keys} onCard={setCard} />}
-      {paused && !credits && <Pause settings={settings} onChange={change} game={game} onResume={() => lock()} onRestart={restart} onRace={race} onLeave={() => { leave(); lock() }} onMap={() => { setMap(true); lock() }} onCredits={() => setCredits(true)} onQuit={quit} />}
+      {phase === 'walking' && <Trainer sim={sim} open={trainer} onOpen={setTrainer} paused={paused} fps={fps} keys={settings.keys} />}
+      {paused && !credits && <Pause settings={settings} onChange={change} game={game} onResume={() => lock()} onRestart={restart} onRace={race} onLeave={() => { leave(); lock() }} onMap={() => { setMap(true); lock() }} onTrainer={() => { setTrainer(true); lock() }} onCredits={() => setCredits(true)} onQuit={quit} />}
       {credits && <Credits onClose={() => setCredits(false)} />}
     </>
   )

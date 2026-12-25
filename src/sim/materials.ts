@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { paletteTexture } from './world/map'
-export const shared = { time: { value: 0 } }
+export const shared = { time: { value: 0 }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 } }
 const NOISE = /* glsl */ `
 float vdHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vdNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vdHash(i),vdHash(i+vec2(1,0)),f.x),mix(vdHash(i+vec2(0,1)),vdHash(i+vec2(1,1)),f.x),f.y);}
@@ -63,10 +63,11 @@ else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+
 diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);`
 function shared_(rows: number[][], plaster: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), pal = paletteTexture(rows)
+  const c = new THREE.Color('#efe9d6'), lamp = rows.findIndex((r) => Math.abs(r[0] - c.r) + Math.abs(r[1] - c.g) + Math.abs(r[2] - c.b) < 0.01 && Math.abs(r[3] - 0.25) < 0.01) // the lamp glass of matlib.py
   m.onBeforeCompile = (s) => {
-    s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vdRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vdMetal;')
+    s.uniforms.glow = shared.glow; s.uniforms.palT = { value: pal }; s.uniforms.plasterN = { value: plaster }; place(s, 'attribute float pal;flat varying int vdRow;', 'vdRow=int(pal+.5);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D palT;uniform sampler2D plasterN;uniform float glow;flat varying int vdRow;').replace('#include <color_fragment>', PATTERN)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vdRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vdMetal;').replace('#include <emissivemap_fragment>', `if(vdRow==${lamp})totalEmissiveRadiance+=vec3(1.,.74,.42)*glow;`)
       .replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(vdBump,0.)).xyz);')
   }
   m.customProgramCacheKey = () => 'palette'; return m

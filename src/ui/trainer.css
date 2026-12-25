@@ -1,0 +1,22 @@
+/* above the HUD (1), below the pause menu (4) */
+.trainer { --pad: clamp(16px, 2vw, 36px); position: fixed; z-index: 3; left: var(--pad); top: var(--pad); width: min(390px, calc(100vw - 2 * var(--pad))); overflow: hidden; color: #fff; border: 3px solid #0d0e11; border-radius: 10px; box-shadow: 0 8px 26px rgb(0 0 0 / .4); font-size: 16px; font-weight: 600; user-select: none; animation: trainer .16s ease-out }
+@keyframes trainer { from { transform: translateX(-24px); opacity: 0 } }
+.trainer h2 { padding: 9px 16px 11px; font: 400 40px/1.1 var(--display, 'Archivo Variable', sans-serif); letter-spacing: .02em; color: #fff; background: linear-gradient(#ffc93d, #ff9a14); text-shadow: 0 3px 0 #0d0e11, 2px 0 0 #0d0e11, -2px 0 0 #0d0e11, 0 -2px 0 #0d0e11, 2px 2px 0 #0d0e11, -2px 2px 0 #0d0e11 }
+.trainer header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; background: #0d0e11; font-size: 15px }
+.trainer header b { color: #ffb21a; font-weight: 750 } .trainer header span { margin-left: auto; font-variant-numeric: tabular-nums }
+.trainer button { min-width: 24px; padding: 0 5px; font-size: 21px; line-height: 1; outline: 0 }
+.tr-row { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: rgb(31 33 38 / .84); cursor: pointer }
+.tr-row > span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tr-row[aria-current='true'] { color: #1f2126; background: #fff }
+.tr-row em { display: flex; align-items: center; font-style: normal; font-size: 21px } .tr-row em b { order: 0; min-width: 72px; text-align: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums }
+.tr-row small { font-size: 13px; opacity: .72 }
+.tr-box { width: 19px; height: 19px; border: 2px solid currentColor; border-radius: 5px }
+.tr-box[data-on='true'] { border-color: #0d0e11; background: #ffb21a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.4 3.3L13 4.6' fill='none' stroke='%230d0e11' stroke-width='3'/%3E%3C/svg%3E") }
+.trainer footer { display: flex; flex-direction: row-reverse; gap: 12px; min-height: 58px; padding: 9px 14px; background: #1f2126; border-top: 3px solid #ffb21a; font-size: 14px; line-height: 1.4; font-weight: 500 }
+.trainer footer p { flex: 1 } .trainer footer i { font-style: normal; white-space: nowrap; font-size: 11px } .trainer [data-warn='true'] { color: #ffb21a; font-weight: 700 }
+.tr-stats { position: fixed; z-index: 3; right: clamp(16px, 2vw, 36px); top: clamp(16px, 2vw, 36px); display: grid; gap: 3px; padding: 11px 15px; color: #fff; background: rgb(31 33 38 / .84); border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none }
+.tr-stats div { display: grid; grid-template-columns: 82px 118px } .tr-stats dt { opacity: .75 } .tr-stats dd { text-align: right; font-weight: 700 }
+.hud[data-off='true'] { visibility: hidden }
+.dot[data-outside='true'] { visibility: hidden }
+@media (prefers-reduced-motion: reduce) { .trainer { animation: none } }
+.hud .fps { left: 50%; top: 6px; transform: translateX(-50%) }

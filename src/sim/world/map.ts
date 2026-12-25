@@ -47,10 +47,12 @@ export class TownMap {
     this.file.body = new Uint8Array(); yield 1
   }
   quality(q: Quality) { this.k = DETAIL[q]; this.last.set(1e9, 0, 0) }
+  /** Trainer: everything at any distance. */ full = false
+  refresh() { this.last.set(1e9, 0, 0) }
   /** Shows small pieces only near the viewer. */
   update(p: THREE.Vector3) {
     if (p.distanceToSquared(this.last) < 16) return
-    this.last.copy(p); for (const c of this.chunks) c.mesh.visible = c.box.distanceToPoint(p) < c.reach * this.k
-    for (const r of this.repeated) { let n = 0; const d = Math.min(r.reach, 420) * this.k; for (const a of r.at) if (Math.hypot(a.x - p.x, a.z - p.z) < d) r.mesh.setMatrixAt(n++, a.m); r.mesh.count = n; r.mesh.visible = n > 0; r.mesh.instanceMatrix.needsUpdate = true }
+    this.last.copy(p); for (const c of this.chunks) c.mesh.visible = this.full || c.box.distanceToPoint(p) < c.reach * this.k
+    for (const r of this.repeated) { let n = 0; const d = this.full ? Infinity : Math.min(r.reach, 420) * this.k; for (const a of r.at) if (Math.hypot(a.x - p.x, a.z - p.z) < d) r.mesh.setMatrixAt(n++, a.m); r.mesh.count = n; r.mesh.visible = n > 0; r.mesh.instanceMatrix.needsUpdate = true }
   }
 }

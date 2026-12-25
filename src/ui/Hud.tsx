@@ -5,7 +5,8 @@ import { clock, type GameEvent, type GameView } from '../sim/game'
 import type { Card, Gait, Keys, Prompt, Status } from '../sim/types'
 import { BigMap, Radar } from './Radar'
 import { MEDAL } from './Routes'
-const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás' }
+import { useTrainer } from './Trainer'
+const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás', fly: 'Repülés' }
 
 export function Guide({ keys: k, drag }: { keys: Keys; drag: boolean }) {
   const K = ({ c }: { c: string }) => <kbd>{keyName(c)}</kbd>
@@ -16,7 +17,9 @@ export function Guide({ keys: k, drag }: { keys: Keys; drag: boolean }) {
       <div><dt><K c={k.jump} /></dt><dd>ugrás, átugrás</dd></div>
       <div><dt><K c={k.crouch} /></dt><dd>guggolás, sprintből csúszás</dd></div>
       <div><dt><K c={k.run} /></dt><dd>séta vagy futás</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>nézetváltás</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>térkép</dd></div>
+      <div><dt><kbd>F4</kbd></dt><dd>trainer</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>{drag ? 'szünet (nézelődés lenyomott gombbal)' : 'szünet'}</dd></div>
     </dl>
   )
@@ -46,7 +49,7 @@ interface Props { sim: RefObject<Simulator | null>; game: GameView; banner: { id
 export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, place, status: s, prompt, card, edge, fps, dim, drag, keys, onCard }: Props) {
   const [guide, setGuide] = useState(true), [stats, setStats] = useState(false), [gait, setGait] = useState(''), [press, setPress] = useState(0), last = useRef<Prompt | null>(null), shut = useRef<Card | null>(null)
   if (prompt) last.current = prompt; if (card) shut.current = card
-  const p = prompt ?? last.current, c = card ?? shut.current, racing = game.mode === 'count' || game.mode === 'run', R = game.result
+  const p = prompt ?? last.current, c = card ?? shut.current, racing = game.mode === 'count' || game.mode === 'run', R = game.result, cheats = useTrainer(sim)?.state
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.repeat || dim) return; const free = (code: string) => e.code === code && !Object.values(keys).includes(code)
@@ -62,7 +65,7 @@ export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, p
   useEffect(() => { if (card && !prompt) { const t = setTimeout(() => onCard(null), 1500); return () => clearTimeout(t) } }, [card, prompt, onCard])
   const e = banner?.e
   return (
-    <div className="hud" data-dim={dim}>
+    <div className="hud" data-dim={dim} data-off={cheats?.hud === false}>
       <Marker sim={sim} game={game} />
       <div className="corner">
         <Radar sim={sim} game={game} />
@@ -78,10 +81,10 @@ export function Hud({ sim, game, banner, map, onMap, onAgain, onLeave, credit, p
       {e?.type === 'found' && <div className="banner" key={banner!.id} role="status"><p>Felfedezted</p><h2>{e.name}</h2><span>{e.n} / {e.of} hely</span></div>}
       {game.mode === 'done' && R && <div className="result" role="status">
         <h2>{R.record ? 'Új rekord' : 'Beértél'}</h2><p className="time">{clock(R.time)}</p>
-        <p className="best"><i className="medal" data-m={R.medal} />{R.medal ? `${MEDAL[R.medal]}érem` : 'Most nincs érem'}{R.previous !== undefined && <span data-ahead={R.time < R.previous}>{sign(R.time - R.previous)}</span>}</p>
+        {R.practice ? <p className="best">Trainerrel futottál, ez az idő nem számít.</p> : <p className="best"><i className="medal" data-m={R.medal} />{R.medal ? `${MEDAL[R.medal]}érem` : 'Most nincs érem'}{R.previous !== undefined && <span data-ahead={R.time < R.previous}>{sign(R.time - R.previous)}</span>}</p>}
         <p className="acts"><span><kbd>T</kbd> újra</span><span><kbd>Enter</kbd> szabad játék</span></p>
       </div>}
-      <i className="dot" data-on={Boolean(prompt) && s.gait !== 'sit'} />
+      <i className="dot" data-on={Boolean(prompt) && s.gait !== 'sit'} data-outside={cheats ? cheats.view !== 'first' : false} />
       <p className="prompt" data-on={Boolean(prompt)} aria-live="polite">{p && <><kbd key={press} data-hit={press > 0}>{keyName(keys.interact)}</kbd><span>{p.verb}{p.name && <b>{p.name}</b>}</span></>}</p>
       <aside className="card" data-on={Boolean(card)}>{c && <><h3>{c.title}</h3>{c.lines.map((l) => <p key={l}>{l}</p>)}{c.note && <p className="note">{c.note}</p>}<p className="note">Adatok: OpenStreetMap</p></>}</aside>
       <p className="edge" data-on={edge}>Eddig tart a bejárható terület</p>

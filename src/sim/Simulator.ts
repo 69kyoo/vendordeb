@@ -14,7 +14,8 @@ import { GroundMask } from './mask'
 import { createMaterials, shared } from './materials'
 import { Player } from './player'
 import { BODY_LAYER, bodyLight, patchShadows } from './shadow'
-import { createSky, SUN } from './sky'
+import { aimSun, applySky, createSky, SUN, type Sky } from './sky'
+import { Trainer } from './trainer'
 import { createTiles, tilesEnabled } from './tiles'
 import { churchWorld } from './world/church'
 import { buildFountain } from './world/fountain'
@@ -31,7 +32,7 @@ const frame = () => new Promise<void>((r) => { const t = setTimeout(r, 60); requ
 
 export class Simulator {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 4000); readonly audio = new Ambience(); body?: Body; actions?: Interactions
-  readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; readonly gates = new Gates()
+  readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; trainer!: Trainer; readonly gates = new Gates()
   private composer?: EffectComposer; private ao?: any; private smaa?: SMAAPass; private sun = new THREE.DirectionalLight('#fff0d8', 3.7); private shadowAt = new THREE.Vector3(1e9, 0, 0)
   private city!: CityData; private mask!: GroundMask; private town!: TownMap; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
   private intro?: { t: number; dur: number; done: () => void }; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
@@ -41,7 +42,7 @@ export class Simulator {
     host.appendChild(r.domElement); this.scene.fog = new THREE.FogExp2('#b9c9d8', 0.00125); this.scene.environmentIntensity = 1.35
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host)
     const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (this.intro && !e.repeat) this.skipIntro(); if (e.code === 'Escape' && this.drag) this.setDrag(false) }
-    const use = (e: KeyboardEvent) => { if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact() }, hide = () => this.audio.hidden(document.hidden)
+    const use = (e: KeyboardEvent) => { if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact(); if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && this.active() && this.player?.enabled && !this.player.action('KeyV')) this.trainer.cycle() }, hide = () => this.audio.hidden(document.hidden)
     document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); document.addEventListener('visibilitychange', hide); const skip = () => this.skipIntro(); host.addEventListener('pointerdown', skip); this.cleanup.push(() => host.removeEventListener('pointerdown', skip))
     this.cleanup.push(() => { document.removeEventListener('pointerlockchange', lock); window.removeEventListener('keydown', esc); window.removeEventListener('keydown', use); document.removeEventListener('visibilitychange', hide) })
   }
@@ -52,7 +53,7 @@ export class Simulator {
   setDrag(on: boolean) { this.drag = on; this.host.style.cursor = on ? 'grab' : ''; this.changed() }
   private changed() { if (!this.active()) this.player?.release(); if (this.player?.enabled) this.audio.pause(!this.active()); this.hooks.lock(this.active()) }
   /** E key: does what the prompt on screen offers. */
-  interact() { const p = this.player; if (p.seat) { p.standUp(); return } const t = this.actions?.find(p.pos, p.yaw) && this.actions.current; if (!t) return; const c = t.run(); this.hooks.card(c ?? null) }
+  interact() { const p = this.player; if (p.cheat.fly) return; if (p.seat) { p.standUp(); return } const t = this.actions?.find(p.pos, p.yaw) && this.actions.current; if (!t) return; const c = t.run(); this.hooks.card(c ?? null) }
   /** Back to the starting point without loading the city again. */
   restart() { if (this.game.mode !== 'free') this.game.leave(); this.home() }
   /** Puts the player on the start line of a timed run and begins the countdown. */
@@ -65,7 +66,25 @@ export class Simulator {
   /** Screen position of a map point, 0..1. */
   project(x: number, y: number, h: number) { const v = this.pv.set(x, h, -y).project(this.camera); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 } }
   private pv = new THREE.Vector3(); get map() { return this.city } get places(): Landmark[] { return this.game.places }
-  private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.veg.update(this.camera.position); this.town.update(this.camera.position); this.shadowAt.set(1e9, 0, 0); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
+  private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.moved() }
+  /** After a jump to another part of the map. */
+  moved() { this.veg.update(this.camera.position); this.town.update(this.camera.position); this.redraw(); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
+  /** The city's shadow is drawn again with the next frame. */ redraw() { this.shadowAt.set(1e9, 0, 0) }
+  private dome!: THREE.Mesh
+  /** Time of day and haze, for the trainer. */
+  sky(k: Sky, fog: number) {
+    aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow
+    const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.redraw()
+  }
+  /** What the trainer switches on and off. Shadows are faded instead of removed, so no shader has to be compiled again. */
+  layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean) {
+    if (k === 'houses') this.town.houses.visible = on; else if (k === 'trees') this.veg.group.visible = on; else if (k === 'birds') this.birds.group.visible = on; else if (k === 'shadows') this.sun.shadow.intensity = this.me.light.shadow.intensity = +on; else { this.town.full = on; this.town.refresh() } this.redraw()
+  }
+  /** The current picture without the HUD. */
+  async picture() {
+    this.render(0); const b = await new Promise<Blob | null>((r) => this.renderer.domElement.toBlob(r, 'image/png')); if (!b) throw new Error('A kép nem készült el.')
+    const a = document.createElement('a'), u = URL.createObjectURL(b); a.href = u; a.download = `vendordeb-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000)
+  }
   /** Loads everything and reports real progress: finished downloads plus finished build steps. */
   async load() {
     const mgr = new THREE.LoadingManager(), files = { done: 0, total: 1 }, STEPS = tilesEnabled() ? 26 : 25; let step = 0, shaders = 0, label = 'Térképadatok letöltése', best = 0
@@ -77,7 +96,7 @@ export class Simulator {
     mgr.itemStart('scene'); report()
     const [cb, mb] = await Promise.all([get('data/city.json'), get('data/map.vdm')])
     const c = (this.city = JSON.parse(new TextDecoder().decode(cb)) as CityData); c.tracks = c.tracks.map(smoothLine)
-    await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette).all; const sky = await createSky(mgr, this.renderer, this.scene); this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
+    await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette).all; const sky = await createSky(mgr, this.renderer, this.scene); this.dome = sky.sky; shared.glow.value = 0; this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
     this.mask = new GroundMask(c)
     const disc = (r: number, color: string, y: number) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({ color, roughness: 1 })); o.rotation.x = -Math.PI / 2; o.position.y = y; this.scene.add(o) }; disc(2500, '#8b8f7c', -0.35); disc(640, '#7d7a66', -0.14)
     const town = (this.town = new TownMap(map, M)), T = ['Burkolatok és sínek', 'Házak', 'Nagytemplom', 'Szobrok és szökőkút']; for (const k of town.build()) await next(`${T[Math.min(3, Math.floor(k * 4))]} betöltése`); this.scene.add(town.group)
@@ -86,13 +105,14 @@ export class Simulator {
     this.birds = new Birds(); this.scene.add(this.birds.group)
     await next('A sétáló alakja'); this.body = await Body.load(mgr, this.ground); this.scene.add(this.body.group)
     // collision
-    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)) } W.addPolygon(c.church); fountain.walls.forEach((w) => W.addPolygon(w.p, w.top)); fountain.arc.slice(1).forEach((q, i) => W.addSegment(fountain.arc[i], q, 0.46)); addSolids(W, town.solids); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
+    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)); W.addFootprint(b.p, b.holes) } W.addPolygon(c.church); W.addFootprint(c.church); fountain.walls.forEach((w) => W.addPolygon(w.p, w.top)); fountain.arc.slice(1).forEach((q, i) => W.addSegment(fountain.arc[i], q, 0.46)); addSolids(W, town.solids); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
     for (const [set, h] of [[c.fences, 1.4], [c.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
     for (const [x, y, a] of c.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], w = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; W.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + w[0] * o, y + u[1] * k + w[1] * o] as P2), 0.47) }
     for (const s of this.veg.trunks) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
     W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
+    this.trainer = new Trainer({ player: this.player, game: this.game, world: W, ground: this.ground, scene: this.scene, church: c.church, stage: this })
     this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 0.06; this.scene.add(this.sun, this.sun.target, this.me.light, this.me.light.target)
     if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); town.houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
     await next('Textúrák betöltése'); mgr.itemEnd('scene'); await texturesReady; if (errors.length) console.warn('Hiányzó fájlok:', errors)
@@ -133,26 +153,26 @@ export class Simulator {
   playIntro(dur = 6.5) { this.player.enabled = false; return new Promise<void>((done) => { this.intro = { t: 0, dur, done } }) }
   skipIntro() { if (this.intro && this.intro.t > 0.4) this.intro.t = Math.max(this.intro.t, this.intro.dur - 0.05) }
   private walk = 0; private walked = 0
-  private render(dt: number) { this.time += dt; this.tick(dt); this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
+  private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.renderer.info.reset(); if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera) }
   private tick(dt: number) {
-    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'); P.update(held ? 0 : dt); if (P.enabled && !held) { this.game.update(P.pos, dt); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
-    this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time); const fov = this.wide + P.kick; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
-    if (this.body) { this.body.update(P, dt); this.body.group.visible = !this.intro; this.me.follow(this.body.group.position) }
+    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.active()) T.update(dt); P.update(held ? 0 : dt); if (P.enabled && !held) { this.game.update(P.pos, dt, !P.cheat.fly); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
+    this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time); const fov = this.wide + P.kick + (this.intro ? 0 : T.state.fov); if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    if (this.body) { this.body.update(P, dt); this.body.group.visible = !this.intro && T.state.body; (this.body as { face?(on: boolean): void }).face?.(T.state.view !== 'first'); this.me.follow(this.body.group.position) } if (!this.intro) T.view(this.camera, dt)
     if (this.intro) {
       const I = this.intro; I.t += dt; const k = Math.min(1, I.t / I.dur), e = k * k * k * (k * (k * 6 - 15) + 10), cam = this.camera, end = cam.position.clone(), qe = cam.quaternion.clone()
-      const [x, y] = churchWorld(24, 92), a = new THREE.Vector3(x, 17, -y), [mx, my] = churchWorld(13, 66), m = new THREE.Vector3(mx, 5, -my), u = 1 - e; cam.position.set(0, 0, 0).addScaledVector(a, u * u).addScaledVector(m, 2 * u * e).addScaledVector(end, e * e)
+      const [x, y] = churchWorld(-9, 112), a = new THREE.Vector3(x, 24, -y), [mx, my] = churchWorld(-8, 74), m = new THREE.Vector3(mx, 6, -my), u = 1 - e; cam.position.set(0, 0, 0).addScaledVector(a, u * u).addScaledVector(m, 2 * u * e).addScaledVector(end, e * e)
       const [cx, cy] = churchWorld(0, 0), look = new THREE.Object3D(); look.position.copy(cam.position); const mt = new THREE.Matrix4().lookAt(cam.position, new THREE.Vector3(cx, 19 - 5 * e, -cy), new THREE.Vector3(0, 1, 0)); look.quaternion.setFromRotationMatrix(mt); cam.quaternion.copy(look.quaternion).slerp(qe, Math.max(0, (e - 0.55) / 0.45) ** 2)
       if (k >= 1) { this.intro = undefined; this.player.enabled = true; I.done() }
     }
     const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p); this.town.update(p)
     if (Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z) > 14) { this.shadowAt.copy(p); this.updateShadow(p) }
-    this.renderer.shadowMap.needsUpdate = true; this.audio.update({ x: p.x, y: -p.z, h: p.y, yaw: P.yaw }, dt)
+    this.renderer.shadowMap.needsUpdate = true; this.audio.update({ x: p.x, y: -p.z, h: p.y, yaw: T.state.view === 'front' && !this.intro ? P.yaw + Math.PI : P.yaw }, dt)
     // HUD: only what changed. A place counts once the walker has been there for a moment, so its name does not flicker at borders.
     const st = { gait: P.gait, stamina: Math.round(P.stamina * 50) / 50, tired: P.tired, running: P.running }, k = `${st.gait}${st.stamina}${st.tired}${st.running}`; if (k !== this.sent) { this.sent = k; this.hooks.status(st) }
     this.placeT += dt; if (this.placeT > 0.12) {
       this.placeT = 0; const [x, y] = P.pos, n = this.placeName(x, y), b = this.world.bounds; if (n !== this.spot) { this.spot = n; this.spotFor = 0 } else this.spotFor += 0.12; if (this.shown !== this.spot && (this.spotFor > 0.9 || !this.shown)) { this.shown = this.spot; this.hooks.place(this.shown) }
-      this.hooks.edge(x < b.x0 + 4 || x > b.x1 - 4 || y < b.y0 + 4 || y > b.y1 - 4)
-      const q = !P.enabled ? undefined : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.game.mode === 'count' || this.game.mode === 'run' ? undefined : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
+      this.hooks.edge(!P.cheat.fly && (x < b.x0 + 4 || x > b.x1 - 4 || y < b.y0 + 4 || y > b.y1 - 4))
+      const q = !P.enabled || P.cheat.fly ? undefined : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.game.mode === 'count' || this.game.mode === 'run' ? undefined : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
     }
   }
   private updateShadow(p: THREE.Vector3) {

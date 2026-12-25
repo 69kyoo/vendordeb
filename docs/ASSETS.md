@@ -81,7 +81,7 @@ All 18 files in `public/audio/` are real recordings, cut, filtered, levelled and
 
 | Asset | Source | Licence | Use |
 | --- | --- | --- | --- |
-| `models/body.glb`, `body_diff.jpg`, `body_nor.jpg` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Male_Adult_07 and its walk, run and idle animations | MIT, © 2020 Microsoft | The visible body and its shadow. Head removed, texture recoloured. Jumping, crouching and sitting are computed in `src/sim/body.ts`, not motion captured |
+| `models/body.glb`, `body_diff.jpg`, `body_nor.jpg`, `head_diff.jpg`, `head_nor.jpg`, `hair.webp` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Male_Adult_07 and its walk, run and idle animations | MIT, © 2020 Microsoft | The visible body and its shadow. Clothes recoloured. The head is drawn only when the camera is outside; its textures are the originals, scaled down. Jumping, crouching, sitting and flying are computed in `src/sim/body.ts`, not motion captured |
 
 ## 6. Made for this project
 
@@ -90,11 +90,13 @@ All 18 files in `public/audio/` are real recordings, cut, filtered, levelled and
 | `data/map.vdm`: church, houses, ground, statues, fountain, tram, street furniture | `blender/src/*.py`, packed by `tools/pack_map.mjs` | Built in Blender from the OSM plan. Contains OSM-derived shapes (ODbL) |
 | `textures/map/*.png` (clock dials, paving medallion) | `blender/src` | Drawn for this project, approximate |
 | `blender/assets/models/*.bin` | `tools/make_statues.py` | Original sculpts, approximate figures |
-| `preview/landing.jpg` | Rendered by the simulator itself (`src/dev.ts`) | |
+| `preview/landing.jpg` | Rendered by the simulator itself (`src/dev.ts`) | The game's own map, with a brighter sun than in play |
+| `src/ui/logo-paths.ts` | `tools/make_logo.mjs` | Letter outlines from Lilita One, crown and strokes drawn for this project |
+| `src/ui/vendordeb-hu.otf` | `tools/make_font.mjs` | Ő ő Ű ű, which Lilita One lacks, built from its own letters. Under the same licence, SIL OFL 1.1 |
 
 ## 7. Software
 
-three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures are used for the trees), N8AO (CC0-1.0 per its package), postprocessing (Zlib), 3d-tiles-renderer (Apache-2.0), Archivo typeface (SIL OFL 1.1).
+three.js (MIT), React (MIT), EZ-Tree (MIT; its bundled bark and leaf textures are used for the trees), N8AO (CC0-1.0 per its package), postprocessing (Zlib), 3d-tiles-renderer (Apache-2.0), Archivo typeface (SIL OFL 1.1), Lilita One typeface (SIL OFL 1.1, through `@fontsource/lilita-one`).
 
 ## 8. What is verified and what is approximated
 

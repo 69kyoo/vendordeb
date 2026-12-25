@@ -32,8 +32,22 @@ npm test
 | Esc | pause menu |
 | H | show or hide the controls |
 | F2 | frame rate |
+| V | switch between the inside, outside and distant outside view |
+| F4 | trainer |
 
 Keys can be changed under Beállítások. In a window the browser keeps Ctrl+W for itself, so use C to crouch while walking, or go full screen.
+
+### Trainer
+
+F4 opens a menu for testing. Arrow keys or numpad 8, 2, 4, 6 move in it, Enter selects, Backspace goes back. W A S D keep working while it is open.
+
+- Player: flight (look where you want to go, Space up, C down, Shift three times faster), walking through walls, endless stamina, running speed, jump, gravity
+- Camera: inside, outside, distant, front and bird's-eye view, field of view, body and HUD on or off
+- Teleport: all twelve places, four high viewpoints, the current target, one saved position
+- World: afternoon, morning, sunset and night, haze, speed of time, houses, trees and birds on or off
+- Testing: automatic tour, collision outlines, shadows, full detail, live data, picture without HUD, mark or clear discoveries
+
+A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour; at night the lamps glow but do not light the ground.
 
 ## Keys
 

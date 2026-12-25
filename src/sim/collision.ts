@@ -19,6 +19,37 @@ export class CollisionWorld {
     p.forEach((a, i) => this.addSegment(a, p[(i + 1) % p.length], top))
     if (top < ALWAYS) { const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); this.put(this.decks, Math.min(...xs) - 0.3, Math.min(...ys) - 0.3, Math.max(...xs) + 0.3, Math.max(...ys) + 0.3, { p, top }) }
   }
+  /** Building outlines: what the outside camera may not look through and where nobody may be put down. */
+  private prints = new Map<string, { p: P2[]; holes: P2[][] }[]>(); private sights = new Map<string, [P2, P2][]>()
+  addFootprint(p: P2[], holes: P2[][] = []) {
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); this.put(this.prints, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), { p, holes })
+    for (const l of [p, ...holes]) l.forEach((a, i) => { const b = l[(i + 1) % l.length]; this.put<[P2, P2]>(this.sights, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), [a, b]) })
+  }
+  /** Inside a building (courtyards are outside). */
+  inBuilding(x: number, y: number) { return (this.prints.get(`${Math.floor(x / CELL)},${Math.floor(y / CELL)}`) ?? []).some((b) => inPolygon(x, y, b.p) && !b.holes.some((h) => inPolygon(x, y, h))) }
+  /** Free length of a short horizontal ray (unit direction) before it meets a building. */
+  sight(x: number, y: number, dx: number, dy: number, far: number) {
+    let best = far; const seen = new Set<string>()
+    for (let t = 0; ; t = Math.min(far, t + 1)) {
+      for (const o of [-0.01, 0.01]) { const k = `${Math.floor((x + dx * t + o) / CELL)},${Math.floor((y + dy * t + o) / CELL)}`; if (seen.has(k)) continue; seen.add(k); for (const [a, b] of this.sights.get(k) ?? []) { const ex = b[0] - a[0], ey = b[1] - a[1], q = dx * ey - dy * ex; if (Math.abs(q) < 1e-9) continue; const ax = a[0] - x, ay = a[1] - y, d = (ax * ey - ay * ex) / q, u = (ax * dy - ay * dx) / q; if (d >= 0 && d < best && u >= 0 && u <= 1) best = d } }
+      if (t >= far) return best
+    }
+  }
+  /** Whether someone can be put down here: nothing touched, not indoors, not in a planted bed, and with room to walk off. */
+  free(x: number, y: number, r: number) { return this.clear(x, y, r) && !this.inBuilding(x, y) && !this.keepOut.some((k) => inPolygon(x, y, k)) && this.roomy([x, y], r) }
+  /** The point itself, or the closest one around it where a walker can stand. */
+  nearestFree([x, y]: P2, r: number, far = 160): P2 | undefined {
+    const b = this.bounds; x = Math.min(b.x1 - 1, Math.max(b.x0 + 1, x)); y = Math.min(b.y1 - 1, Math.max(b.y0 + 1, y)); if (this.free(x, y, r)) return [x, y]
+    for (let d = 0.4; d < far; d += d < 12 ? 0.4 : 1.2) for (let i = 0, n = Math.ceil((d * 2 * Math.PI) / (d < 12 ? 0.6 : 1.6)); i < n; i++) { const a = (i / n) * 2 * Math.PI, p: P2 = [x + Math.cos(a) * d, y + Math.sin(a) * d]; if (this.free(...p, r)) return p }
+    return
+  }
+  /** Every obstacle once, for the trainer's outlines. */
+  outlines() {
+    const l: { p: P2[]; top: number; kind: 'wall' | 'stand' | 'vault' }[] = [], S = new Set<Seg>(), D = new Set<Disc>(); this.segs.forEach((c) => c.forEach((s) => S.add(s))); this.discs.forEach((c) => c.forEach((d) => D.add(d)))
+    for (const s of S) l.push({ p: [s.a, s.b], top: s.vault ?? s.top, kind: s.vault !== undefined ? 'vault' : s.top < ALWAYS ? 'stand' : 'wall' })
+    for (const d of D) l.push({ p: Array.from({ length: 11 }, (_, i) => [d.x + Math.cos((i / 10) * 2 * Math.PI) * d.r, d.y + Math.sin((i / 10) * 2 * Math.PI) * d.r] as P2), top: d.top, kind: d.top < ALWAYS ? 'stand' : 'wall' })
+    return l
+  }
   /** Low barriers that can be vaulted. `keepOut`: planted ground behind them where nobody should land. */
   private keepOut: P2[][] = []
   addBarrier(l: P2[], vault: number, closed = false) { if (closed) this.keepOut.push(l); for (let i = 0; i + (closed ? 0 : 1) < l.length; i++) this.addSegment(l[i], l[(i + 1) % l.length], ALWAYS, vault) }

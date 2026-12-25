@@ -26,7 +26,7 @@ export function Credits({ onClose }: { onClose(): void }) {
         <p>A házak formáját és színét ezekről olvastuk le. Maguk a képek nem szerepelnek a játékban.</p>
         <ul>{list.map((c) => <li key={c.page}><A href={c.page}>{c.title}</A>, {c.author}, <A href={c.licenseUrl}>{c.license}</A></li>)}</ul>
         <h3>Anyagok, égbolt, növények, szoftver</h3>
-        <p>PBR anyagok és égbolt: <A href="https://polyhaven.com/license">Poly Haven</A>, CC0. Fák: <A href="https://github.com/dgreenheck/ez-tree">EZ-Tree</A>, MIT. Megjelenítés: three.js és N8AO. Betűtípus: Archivo, SIL OFL.</p>
+        <p>PBR anyagok és égbolt: <A href="https://polyhaven.com/license">Poly Haven</A>, CC0. Fák: <A href="https://github.com/dgreenheck/ez-tree">EZ-Tree</A>, MIT. Megjelenítés: three.js és N8AO. Betűtípusok: Archivo és Lilita One, <A href="/licenses/lilita-one-OFL.txt">SIL OFL</A>. Az Ő és az Ű betűt mi egészítettük ki.</p>
         <h3>A sétáló alakja</h3>
         <p><A href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</A>, MIT, © 2020 Microsoft. A textúrát átszíneztük.</p>
         <h3>Hangfelvételek</h3>

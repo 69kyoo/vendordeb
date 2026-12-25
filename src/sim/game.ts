@@ -6,7 +6,7 @@ export type Medal = 'gold' | 'silver' | 'bronze' | ''
 export interface Route { id: string; name: string; text: string; points: P2[]; par: [number, number, number] }
 export interface Best { time: number; splits: number[] }
 export interface Progress { found: string[]; best: Record<string, Best>; metres: number }
-export interface Result { time: number; medal: Medal; previous?: number; record: boolean }
+export interface Result { time: number; medal: Medal; previous?: number; record: boolean; /** Run with help from the trainer: never stored. */ practice: boolean }
 export type Mode = 'free' | 'count' | 'run' | 'done'
 /** Everything the HUD shows about the game apart from the running clock. */
 export interface GameView { mode: Mode; route?: string; next: number; total: number; count: number; delta?: number; result?: Result; found: string[] }
@@ -42,29 +42,31 @@ const save = (p: Progress) => { try { localStorage.setItem(KEY, JSON.stringify(p
 
 /** Rules only: discoveries and timed runs. Knows nothing about rendering, so it can be tested alone. */
 export class Game {
-  mode: Mode = 'free'; route?: Route; next = 1; time = 0; count = 0; delta?: number; result?: Result
+  mode: Mode = 'free'; route?: Route; next = 1; time = 0; count = 0; delta?: number; result?: Result; /** The trainer helped during this run. */ practice = false
   private splits: number[] = []; private left = 0
   constructor(readonly places: Landmark[], readonly progress: Progress, private changed: (v: GameView) => void, private event: (e: GameEvent) => void, private store: (p: Progress) => void = save) {}
   view(): GameView { return { mode: this.mode, route: this.route?.id, next: this.next, total: (this.route?.points.length ?? 1) - 1, count: this.count, delta: this.delta, result: this.result, found: [...this.progress.found] } }
   private tell() { this.changed(this.view()) }
-  start(id: string) { const r = ROUTES.find((q) => q.id === id); if (!r) return; this.route = r; this.mode = 'count'; this.left = 3; this.count = 3; this.next = 1; this.time = 0; this.splits = []; this.delta = this.result = undefined; this.event({ type: 'count', n: 3 }); this.tell(); return r }
+  start(id: string) { const r = ROUTES.find((q) => q.id === id); if (!r) return; this.route = r; this.practice = false; this.mode = 'count'; this.left = 3; this.count = 3; this.next = 1; this.time = 0; this.splits = []; this.delta = this.result = undefined; this.event({ type: 'count', n: 3 }); this.tell(); return r }
   leave() { this.mode = 'free'; this.route = this.result = this.delta = undefined; this.tell() }
   /** Where the player is being sent: the next gate, or the closest place not yet seen. */
   target(p: P2): { x: number; y: number; name: string } | undefined {
     if (this.route && (this.mode === 'count' || this.mode === 'run')) { const [x, y] = this.route.points[this.next]; return { x, y, name: '' } }
     let b = Infinity, t: Landmark | undefined; for (const l of this.places) if (!this.progress.found.includes(l.id)) { const d = Math.hypot(l.x - p[0], l.y - p[1]); if (d < b) { b = d; t = l } } return t
   }
-  update(p: P2, dt: number) {
+  /** `foot` is false while flying: gates still count, places do not. */
+  update(p: P2, dt: number, foot = true) {
     if (this.mode === 'count') { this.left -= dt; const n = Math.ceil(this.left); if (n !== this.count) { this.count = Math.max(0, n); if (n > 0) this.event({ type: 'count', n }); else { this.mode = 'run'; this.event({ type: 'go' }) } this.tell() } }
     else if (this.mode === 'run') { this.time += dt; const g = this.route!.points[this.next]; if (Math.hypot(g[0] - p[0], g[1] - p[1]) < GATE) this.pass() }
-    for (const l of this.places) if (!this.progress.found.includes(l.id) && Math.hypot(l.x - p[0], l.y - p[1]) < l.r) { this.progress.found.push(l.id); this.store(this.progress); this.event({ type: 'found', name: l.name, n: this.found, of: this.places.length }); this.tell() }
+    if (foot) for (const l of this.places) if (!this.progress.found.includes(l.id) && Math.hypot(l.x - p[0], l.y - p[1]) < l.r) { this.progress.found.push(l.id); this.store(this.progress); this.event({ type: 'found', name: l.name, n: this.found, of: this.places.length }); this.tell() }
   }
   get found() { return this.places.filter((l) => this.progress.found.includes(l.id)).length }
+  /** Trainer: marks every place as seen, or none. */ setFound(all: boolean) { this.progress.found = all ? this.places.map((l) => l.id) : []; this.store(this.progress); this.tell() }
   walked(m: number) { this.progress.metres += m; this.store(this.progress) }
   private pass() {
     const r = this.route!, old = this.progress.best[r.id], total = r.points.length - 1; this.splits.push(this.time); this.delta = old?.splits.length ? this.time - old.splits[this.next - 1] : undefined
     if (this.next < total) { this.event({ type: 'gate', n: this.next, of: total }); this.next++; this.tell(); return }
-    const record = !old || this.time < old.time; this.result = { time: this.time, medal: medal(r, this.time), previous: old?.time, record }; if (record) { this.progress.best[r.id] = { time: this.time, splits: [...this.splits] }; this.store(this.progress) }
+    const practice = this.practice, record = !practice && (!old || this.time < old.time); this.result = { time: this.time, medal: medal(r, this.time), previous: old?.time, record, practice }; if (record) { this.progress.best[r.id] = { time: this.time, splits: [...this.splits] }; this.store(this.progress) }
     this.mode = 'done'; this.event({ type: 'finish', medal: this.result.medal, record }); this.tell()
   }
 }
