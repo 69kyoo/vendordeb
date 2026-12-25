@@ -5,7 +5,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
 import { Ambience } from './audio'
 import { Body } from './body'
-import { CollisionWorld } from './collision'
+import { addSolids, CollisionWorld } from './collision'
 import { inPolygon, segDist, smoothLine } from './geo'
 import { Game, landmarks, loadProgress, type GameEvent, type GameView, type Landmark } from './game'
 import { Gates } from './gates'
@@ -16,11 +16,9 @@ import { Player } from './player'
 import { BODY_LAYER, bodyLight, patchShadows } from './shadow'
 import { createSky, SUN } from './sky'
 import { createTiles, tilesEnabled } from './tiles'
-import { buildBuildings } from './world/buildings'
-import { buildChurch, churchWorld } from './world/church'
-import { buildFurniture } from './world/furniture'
-import { buildGround } from './world/ground'
-import { buildKistemplom, buildMonuments, MODEL_NAMES, parseModel, type Models } from './world/monuments'
+import { churchWorld } from './world/church'
+import { buildFountain } from './world/fountain'
+import { openMap, TownMap } from './world/map'
 import { Birds } from './world/birds'
 import { Vegetation } from './world/vegetation'
 import type { Card, CityData, P2, Prompt, Settings, Status } from './types'
@@ -35,7 +33,7 @@ export class Simulator {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 4000); readonly audio = new Ambience(); body?: Body; actions?: Interactions
   readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; readonly gates = new Gates()
   private composer?: EffectComposer; private ao?: any; private smaa?: SMAAPass; private sun = new THREE.DirectionalLight('#fff0d8', 3.7); private shadowAt = new THREE.Vector3(1e9, 0, 0)
-  private city!: CityData; private mask!: GroundMask; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
+  private city!: CityData; private mask!: GroundMask; private town!: TownMap; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
   private intro?: { t: number; dur: number; done: () => void }; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
   constructor(private host: HTMLElement, private settings: Settings, private hooks: Hooks) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: settings.quality === 'low', powerPreference: 'high-performance' }))
@@ -67,39 +65,36 @@ export class Simulator {
   /** Screen position of a map point, 0..1. */
   project(x: number, y: number, h: number) { const v = this.pv.set(x, h, -y).project(this.camera); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 } }
   private pv = new THREE.Vector3(); get map() { return this.city } get places(): Landmark[] { return this.game.places }
-  private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.veg.update(this.camera.position); this.shadowAt.set(1e9, 0, 0); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
+  private home() { this.player.frozen = false; this.player.reset(); this.player.place(START, START_YAW, START_PITCH); this.veg.update(this.camera.position); this.town.update(this.camera.position); this.shadowAt.set(1e9, 0, 0); this.shown = this.spot = this.promptId = this.sent = ''; this.placeT = 1; this.hooks.card(null); this.hooks.prompt(null) }
   /** Loads everything and reports real progress: finished downloads plus finished build steps. */
   async load() {
-    const mgr = new THREE.LoadingManager(), files = { done: 0, total: 1 }, STEPS = tilesEnabled() ? 21 : 20; let step = 0, shaders = 0, label = 'Térképadatok letöltése', best = 0
-    const report = () => { best = Math.max(best, (0.35 * files.done) / Math.max(files.total, 110) + (0.3 * step) / STEPS + 0.35 * shaders); this.hooks.progress(Math.min(0.995, best), label) }
+    const mgr = new THREE.LoadingManager(), files = { done: 0, total: 1 }, STEPS = tilesEnabled() ? 26 : 25; let step = 0, shaders = 0, label = 'Térképadatok letöltése', best = 0
+    const report = () => { best = Math.max(best, (0.35 * files.done) / Math.max(files.total, 60) + (0.3 * step) / STEPS + 0.35 * shaders); this.hooks.progress(Math.min(0.995, best), label) }
     const next = async (l: string) => { step++; label = l; report(); await frame(); if (this.disposed) throw new Error('disposed') }
     const errors: string[] = []; mgr.onProgress = (_, d, t) => { files.done = d; files.total = t; report() }; mgr.onError = (u) => errors.push(u)
     const texturesReady = new Promise<void>((r) => (mgr.onLoad = () => r()))
     const get = async (u: string) => { mgr.itemStart(u); try { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return await r.arrayBuffer() } finally { mgr.itemEnd(u) } }
     mgr.itemStart('scene'); report()
-    const [cb, rb, ...mb] = await Promise.all([get('data/city.json'), get('data/roofs.bin'), ...MODEL_NAMES.map((n) => get(`models/${n}.bin`))])
-    const c = (this.city = JSON.parse(new TextDecoder().decode(cb)) as CityData), roofs = new Float32Array(rb); c.tracks = c.tracks.map(smoothLine)
-    const models: Models = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, parseModel(mb[i])]))
-    await next('Anyagok és fények előkészítése'); const M = createMaterials(mgr, this.renderer).all; const sky = await createSky(mgr, this.renderer, this.scene); this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
+    const [cb, mb] = await Promise.all([get('data/city.json'), get('data/map.vdm')])
+    const c = (this.city = JSON.parse(new TextDecoder().decode(cb)) as CityData); c.tracks = c.tracks.map(smoothLine)
+    await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette).all; const sky = await createSky(mgr, this.renderer, this.scene); this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
     this.mask = new GroundMask(c)
-    await next('Burkolatok és sínek lefektetése'); this.scene.add(buildGround(c, this.mask, M)); const far = new THREE.Mesh(new THREE.CircleGeometry(2500, 48), new THREE.MeshStandardMaterial({ color: '#8b8f7c', roughness: 1 })); far.rotation.x = -Math.PI / 2; far.position.y = -0.35; const bed = new THREE.Mesh(new THREE.CircleGeometry(640, 48), new THREE.MeshStandardMaterial({ color: '#4d463e', roughness: 1 })); bed.rotation.x = -Math.PI / 2; bed.position.y = -0.14; this.scene.add(far, bed)
-    await next('Házak felépítése'); const houses = buildBuildings(c, roofs, M); this.scene.add(houses); const kis = buildKistemplom(M); this.scene.add(kis.group)
-    await next('Nagytemplom felépítése'); this.scene.add(buildChurch(c, roofs, M))
-    await next('Szobrok és szökőkút'); const mon = buildMonuments(c, models, M); this.scene.add(mon.group); this.updates.push(mon.update)
-    await next('Lámpák, padok, táblák'); const fur = buildFurniture(c, this.mask, M); this.scene.add(fur.group)
+    const disc = (r: number, color: string, y: number) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({ color, roughness: 1 })); o.rotation.x = -Math.PI / 2; o.position.y = y; this.scene.add(o) }; disc(2500, '#8b8f7c', -0.35); disc(640, '#7d7a66', -0.14)
+    const town = (this.town = new TownMap(map, M)), T = ['Burkolatok és sínek', 'Házak', 'Nagytemplom', 'Szobrok és szökőkút']; for (const k of town.build()) await next(`${T[Math.min(3, Math.floor(k * 4))]} betöltése`); this.scene.add(town.group)
+    const fountain = buildFountain(c); this.scene.add(fountain.mesh); this.updates.push(fountain.update)
     this.veg = new Vegetation(c, this.mask, this.settings.quality); this.scene.add(this.veg.group); for (const _ of this.veg.generate(this.settings.quality)) await next('Fák ültetése')
     this.birds = new Birds(); this.scene.add(this.birds.group)
     await next('A sétáló alakja'); this.body = await Body.load(mgr, this.ground); this.scene.add(this.body.group)
     // collision
-    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)) } W.addPolygon(c.church); W.addPolygon(kis.wall); mon.walls.forEach((w) => W.addPolygon(w)); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
+    const W = this.world; for (const b of c.buildings) { W.addPolygon(b.p); b.holes?.forEach((h) => W.addPolygon(h)) } W.addPolygon(c.church); fountain.walls.forEach((w) => W.addPolygon(w.p, w.top)); fountain.arc.slice(1).forEach((q, i) => W.addSegment(fountain.arc[i], q, 0.46)); addSolids(W, town.solids); c.beds.forEach((b) => W.addBarrier(b, 0.8, true))
     for (const [set, h] of [[c.fences, 1.4], [c.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
     for (const [x, y, a] of c.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], w = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; W.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + w[0] * o, y + u[1] * k + w[1] * o] as P2), 0.47) }
-    for (const s of [...mon.solids, ...fur.solids, ...this.veg.trunks]) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
+    for (const s of this.veg.trunks) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
     W.bounds = { x0: -330, x1: 330, y0: -400, y1: 330 }
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
     this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 0.06; this.scene.add(this.sun, this.sun.target, this.me.light, this.me.light.target)
-    if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
+    if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); town.houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
     await next('Textúrák betöltése'); mgr.itemEnd('scene'); await texturesReady; if (errors.length) console.warn('Hiányzó fájlok:', errors)
     await next('Árnyalók fordítása'); this.applyQuality(); this.resize(); this.tick(0)
     // compile for the render target that is really used, otherwise every shader would be built twice
@@ -117,6 +112,7 @@ export class Simulator {
   }
   setSettings(s: Settings) { const q = s.quality !== this.settings.quality; this.settings = { ...s }; this.audio.setVolume(s.volume); if (q && this.player) { this.scale = 1; this.applyQuality(); this.resize() } }
   private applyQuality() {
+    this.town.quality(this.settings.quality)
     const q = this.settings.quality, P = PROFILE[q], s = this.sun.shadow, max = Math.min(P.shadow, this.renderer.capabilities.maxTextureSize); s.mapSize.set(max, max); s.map?.dispose(); s.map = null as any
     const c = s.camera; c.left = c.bottom = -P.half; c.right = c.top = P.half; c.near = 10; c.far = 620; c.updateProjectionMatrix(); this.shadowAt.set(1e9, 0, 0)
     this.composer?.dispose(); this.composer = undefined; this.ao = undefined
@@ -148,7 +144,7 @@ export class Simulator {
       const [cx, cy] = churchWorld(0, 0), look = new THREE.Object3D(); look.position.copy(cam.position); const mt = new THREE.Matrix4().lookAt(cam.position, new THREE.Vector3(cx, 19 - 5 * e, -cy), new THREE.Vector3(0, 1, 0)); look.quaternion.setFromRotationMatrix(mt); cam.quaternion.copy(look.quaternion).slerp(qe, Math.max(0, (e - 0.55) / 0.45) ** 2)
       if (k >= 1) { this.intro = undefined; this.player.enabled = true; I.done() }
     }
-    const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p)
+    const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p); this.town.update(p)
     if (Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z) > 14) { this.shadowAt.copy(p); this.updateShadow(p) }
     this.renderer.shadowMap.needsUpdate = true; this.audio.update({ x: p.x, y: -p.z, h: p.y, yaw: P.yaw }, dt)
     // HUD: only what changed. A place counts once the walker has been there for a moment, so its name does not flicker at borders.

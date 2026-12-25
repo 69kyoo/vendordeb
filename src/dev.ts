@@ -14,6 +14,6 @@ export async function capture(s: any, sunVec: any, o: { p: number[]; t: number[]
   c.position.set(o.p[0], o.p[2], -o.p[1]); c.lookAt(o.t[0], o.t[2], -o.t[1]); c.updateMatrixWorld()
   s.sun.color.set('#ffb775'); s.sun.intensity = 4.2; s.scene.environmentIntensity = 0.62; r.toneMappingExposure = o.exp; s.scene.fog.color.set('#c9a78c'); s.scene.fog.density = 0.0016
   s.scene.traverse((m: any) => { const u = m.material?.uniforms; if (u?.gain) { u.gain.value = o.sky ?? 0.75; u.sat.value = 0.7; u.hc.value.set('#f0b98c'); u.haze.value = 0.9 } })
-  s.veg.last.set(1e9, 0, 0); s.veg.update(c.position); s.updateShadow(c.position); s.birds.update(12); r.info.reset(); s.composer.render(0.016)
+  for (const l of [s.veg, s.town]) { l.last.set(1e9, 0, 0); l.update(c.position) } s.updateShadow(c.position); s.birds.update(12); r.info.reset(); s.composer.render(0.016)
   const blob: Blob = await new Promise((q) => r.domElement.toBlob(q, 'image/jpeg', 0.86)); await fetch('/__capture', { method: 'POST', body: blob }); return blob.size
 }

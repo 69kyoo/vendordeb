@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CollisionWorld } from '../src/sim/collision'
+import { addSolids, CollisionWorld } from '../src/sim/collision'
 import { inPolygon, segDist, smoothLine, toLatLon, toLocal } from '../src/sim/geo'
 import type { CityData, P2 } from '../src/sim/types'
+import { ROUTES } from '../src/sim/game'
+import { openMap, TownMap } from '../src/sim/world/map'
+import * as THREE from 'three'
 const city = JSON.parse(readFileSync('public/data/city.json', 'utf8')) as CityData
 const START: P2 = [11.3, 13.4]
 
@@ -26,4 +29,14 @@ describe('data', () => {
   it('starts on open ground in front of the church', () => { expect(city.buildings.some((b) => inPolygon(...START, b.p))).toBe(false); const d = Math.min(...city.church.map((p, i) => segDist(...START, p, city.church[(i + 1) % city.church.length])[0])); expect(d).toBeGreaterThan(20); expect(d).toBeLessThan(60) })
   it('marks every building height as measured, levels or estimated', () => { for (const b of city.buildings) expect(['measured', 'levels', 'estimated']).toContain(b.src) })
   it('credits every photograph with author and licence', () => { for (const c of JSON.parse(readFileSync('public/data/credits.json', 'utf8'))) { expect(c.author).toBeTruthy(); expect(c.license).toMatch(/^CC/); expect(c.page).toMatch(/^https:/) } })
+})
+describe('Blender map', () => {
+  const file = async () => { const b = readFileSync('public/data/map.vdm'); return openMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer) }
+  it('unpacks every part without holes in the data', async () => {
+    const f = await file(), mats = new Proxy({}, { get: () => new THREE.MeshBasicMaterial() }) as Record<string, THREE.Material>, rows = f.head.palette.length, t = new TownMap(f, mats); for (const _ of t.build()) { /* unpack */ }
+    let tris = 0; const box = new THREE.Box3()
+    t.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const g = m.geometry, n = g.attributes.position.count, x = g.index!; tris += x.count / 3; let top = 0; for (let i = 0; i < x.count; i++) top = Math.max(top, x.getX(i)); expect(top).toBeLessThan(n); for (let i = 0; i < n; i += 97) expect(g.attributes.pal.getX(i)).toBeLessThan(rows); if (!(m as THREE.InstancedMesh).isInstancedMesh) box.union(new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1)).applyMatrix4(m.matrix)) })
+    expect(tris).toBeGreaterThan(2e6); expect(box.max.y).toBeGreaterThan(55); expect(box.max.y).toBeLessThan(75)
+  }, 20000)
+  it('keeps the start and every gate free of obstacles', async () => { const { head } = await file(), w = new CollisionWorld(); addSolids(w, head.solids); for (const p of [START, ...ROUTES.flatMap((r) => r.points)]) expect(w.clear(p[0], p[1], 0.36)).toBe(true) })
 })

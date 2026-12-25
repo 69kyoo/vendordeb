@@ -2,7 +2,7 @@
 
 A first-person free-running game around Kossuth tér, the Reformed Great Church and Piac utca in Debrecen, in the browser. Explore freely and discover twelve real landmarks, or race against your own best time on four routes. The interface is Hungarian.
 
-It is a custom reconstruction from OpenStreetMap data and freely licensed photographs, not photogrammetry. [docs/ASSETS.md](docs/ASSETS.md) lists every asset, its licence, and which parts are real and which are estimated.
+The map is modelled in Blender from OpenStreetMap data, with freely licensed photographs as references. It is not photogrammetry. [docs/ASSETS.md](docs/ASSETS.md) lists every asset, its licence, and which parts are real and which are estimated.
 
 ## Run
 
@@ -49,10 +49,11 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
 | `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |
 | `src/sim/audio.ts`, `interact.ts` | sound layers, things to use and read about |
-| `src/sim/world/` | church, buildings, ground, furniture, monuments, vegetation, birds |
-| `src/data-facades.ts` | which photograph belongs to which wall |
+| `src/sim/world/map.ts`, `src/sim/materials.ts` | loads the Blender map, shows small parts only nearby, and shades it |
+| `src/sim/world/` | also vegetation, birds, fountain jets |
+| `blender/` | scripts that build the map in Blender; see [blender/README.md](blender/README.md) |
 | `tools/` | scripts that generated the files in `public/` (Python and Node; only needed to rebuild the data) |
 
 ## Licence notes
 
-The map data in `public/data` is © OpenStreetMap contributors, ODbL. Facade textures keep the Creative Commons licence of their photograph, several of them share-alike. Some sound files are CC BY or CC BY-SA too. Keep the credits panel if you publish the site.
+The map data in `public/data` is © OpenStreetMap contributors, ODbL; `map.vdm` contains shapes derived from it. Some sound files are CC BY or CC BY-SA. Keep the credits panel if you publish the site.

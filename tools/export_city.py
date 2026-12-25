@@ -1,4 +1,4 @@
-"""OpenStreetMap extract (ODbL) -> public/data/city.json + roofs.bin. Local metres: x east, y north, origin 47.5315N 21.6245E.
+"""OpenStreetMap extract (ODbL) -> public/data/city.json + blender/assets/roofs.bin. Local metres: x east, y north, origin 47.5315N 21.6245E.
 Run: python tools/export_city.py   (needs shapely>=2.1, numpy)
 Every height is either 'measured' (from photos), 'levels' (OSM building:levels) or 'estimated' (rule of thumb)."""
 import json,math,random,struct,os,sys
@@ -312,6 +312,6 @@ churchRoof=[nr,len(ctr)];roofs.extend(ctr)
 city=dict(churchRoof=churchRoof,origin=[LA,LO],osm=json.load(open(os.path.join(R,'data/osm-extract.json'),encoding='utf8')).get('osm3s',{}).get('timestamp_osm_base'),buildings=B,regions=regions,curbs=curbs,marks=marks,zebra=zeb,tracks=[[r2(c) for c in l.coords] for l in tracks if l.length>2],trees=trees,furniture=F,fences=fences,hedges=hedges,beds=[[r2(c) for c in b] for b in BEDS],streets=places,traffic=traffic,info=infos,squares=sqs,church=ring(church),kistemplom=ring([geom(e) for e in D if e['id']==120183535][0]))
 os.makedirs(os.path.join(R,'public/data'),exist_ok=True)
 json.dump(city,open(os.path.join(R,'public/data/city.json'),'w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
-np.array(roofs,dtype='<f4').tofile(os.path.join(R,'public/data/roofs.bin'))
+np.array(roofs,dtype='<f4').tofile(os.path.join(R,'blender/assets/roofs.bin'))
 print('buildings',len(B),stat,'roof tris',nr,'trees',len(trees),{k:len(v) for k,v in F.items()},'zebra',len(zeb),'curbs',len(curbs))
 print({n:(len(v),sum(len(r) for p in v for r in p)) for n,v in regions.items()})

@@ -1,8 +1,8 @@
 """Original sculpts for the square's monuments: capsule/ellipsoid distance fields -> marching cubes. Approximations of pose and silhouette,
-NOT scans. python tools/make_statues.py <name>   -> public/models/<name>.bin (uint32 nv,nt, float32 pos, uint32 idx)"""
+NOT scans. python tools/make_statues.py <name>   -> blender/assets/models/<name>.bin (uint32 nv,nt, float32 pos, uint32 idx)"""
 import numpy as np,sys,os
 from skimage.measure import marching_cubes
-OUT=os.path.join(os.path.dirname(__file__),'../public/models');os.makedirs(OUT,exist_ok=True)
+OUT=os.path.join(os.path.dirname(__file__),'../blender/assets/models');os.makedirs(OUT,exist_ok=True)
 class F:
     def __init__(s,lo,hi,res):
         s.lo=np.array(lo,float);s.res=res;n=((np.array(hi)-s.lo)/res).astype(int)+1

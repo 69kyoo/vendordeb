@@ -79,4 +79,8 @@ export class CollisionWorld {
     return [Math.min(this.bounds.x1, Math.max(this.bounds.x0, x)), Math.min(this.bounds.y1, Math.max(this.bounds.y0, y))]
   }
 }
+/** Outlines of the modelled statues, lamps, tables and so on. Benches have their own seat-high shape, and low flat things are stepped over. */
+export function addSolids(w: CollisionWorld, l: { n: string; top: number; p: P2[] }[]) {
+  for (const s of l) if (s.n !== 'Pad' && s.top > 0.35 && s.p.length > 2) w.addPolygon(s.p, s.top < 1.5 ? s.top : ALWAYS)
+}
 export const inside = inPolygon
