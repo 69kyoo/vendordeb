@@ -35,7 +35,9 @@ npm test
 | V | switch between the inside, outside and distant outside view |
 | F4 | trainer |
 
-The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed.
+The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed and see a still picture until then.
+
+The menu's background is the game itself: a pilot runs the real player, with real movement and collisions, through five takes (`TAKES` in `src/sim/cinema.ts`). Play continues from that very picture: the camera climbs over the Nagytemplom, dives between its towers, crosses the square, circles the player and ends in their eyes. Any key skips it, and with reduced motion turned on in the system both are left out.
 
 Keys can be changed under Beállítások. In a window the browser keeps Ctrl+W for itself, so use C to crouch while walking, or go full screen.
 

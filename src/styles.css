@@ -38,7 +38,8 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .menu-list small { margin-left: auto; font: 600 14px 'Archivo Variable', sans-serif; text-transform: none; letter-spacing: 0 }
 
 /* main menu */
-.landing { position: fixed; inset: 0; z-index: 3; display: grid; grid-template-rows: 1fr auto; overflow: hidden auto; background: #2f86e0; transition: opacity .7s ease }
+.landing { position: fixed; inset: 0; z-index: 3; display: grid; grid-template: 1fr auto / minmax(0, 1fr); overflow: hidden auto; background: #2f86e0; transition: opacity .7s ease }
+.landing[data-alive='true'] { background: radial-gradient(ellipse at 50% 45%, rgb(14 22 40 / .3), transparent 62%) }
 .landing-view { position: fixed; inset: 0; overflow: hidden }
 .landing-view > div { position: absolute; inset: -3% -4%; will-change: transform }
 .landing-view img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 50% }
@@ -63,6 +64,7 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .chip b { display: block; font: 400 clamp(19px, 1.5vw, 27px)/1.05 var(--display); letter-spacing: .01em } .chip span { font-size: 15px; color: rgb(255 255 255 / .72) }
 .skyline { position: absolute; right: 4px; bottom: calc(100% - 14px); width: 86px; fill: #26282f }
 .tally { margin-left: 4px }
+@media (max-width: 600px) { .landing footer { flex-wrap: wrap; gap: 10px 14px } .front h1 { width: 88vw } .front nav { width: 100%; max-width: 420px; padding: 0 34px } .front nav .btn { min-width: 0; padding-inline: 12px } .front nav .btn.gold { font-size: min(6.6vw, 30px) } .burst { width: 26px } }
 .need { display: none }
 @media (pointer: coarse) { .need { display: block } }
 .landing footer .text { margin-left: auto; padding: 8px 14px; background: rgb(28 30 36 / .7); border-radius: 9px; text-decoration: none; text-shadow: none }
@@ -95,6 +97,16 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .routes .best { font-variant-numeric: tabular-nums; color: var(--lime); font-weight: 620 }
 .medal { display: inline-block; width: .82em; height: .82em; margin-right: .5em; transform: rotate(45deg); background: none; border: 2px solid rgb(255 255 255 / .5); vertical-align: -.04em }
 .medal[data-m='gold'] { background: #ffc42e; border-color: #ffc42e } .medal[data-m='silver'] { background: #d3dbe0; border-color: #d3dbe0 } .medal[data-m='bronze'] { background: #d08a55; border-color: #d08a55 }
+
+/* arrival: film bars and the name of the place while the camera flies in */
+.arrival { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #fff; text-shadow: 0 2px 10px rgb(0 0 0 / .6) }
+.arrival::before, .arrival::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #000; animation: bar 10.3s both }
+.arrival::before { top: 0; transform-origin: top } .arrival::after { bottom: 0; transform-origin: bottom }
+.arrival p { position: absolute; left: clamp(22px, 4vw, 76px); bottom: calc(9vh + 26px); animation: title 5s .7s both }
+.arrival b { display: block; font: 400 clamp(38px, 5.4vw, 100px)/1 var(--display) } .arrival span { font-size: clamp(18px, 1.7vw, 30px); font-weight: 650 }
+.arrival small { position: absolute; z-index: 1; right: clamp(22px, 4vw, 76px); bottom: 3.4vh; font-size: 15px; color: rgb(255 255 255 / .72) }
+@keyframes bar { 0%, 100% { transform: scaleY(0) } 8%, 88% { transform: none } }
+@keyframes title { 0% { transform: translateX(-40px); opacity: 0 } 12%, 82% { transform: none; opacity: 1 } 100% { opacity: 0 } }
 
 /* loading */
 .loading { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(20px, 3.2vw, 56px); background: var(--night); transition: opacity .7s ease }

@@ -21,12 +21,12 @@ const hasWebGL = () => { try { return Boolean(document.createElement('canvas').g
 
 export function App() {
   const host = useRef<HTMLDivElement>(null), sim = useRef<Simulator | null>(null), run = useRef(0)
-  const [phase, setPhase] = useState<Phase>(HANDHELD ? 'landing' : 'loading'), [curtain, setCurtain] = useState(!HANDHELD), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false)
+  const [phase, setPhase] = useState<Phase>(HANDHELD ? 'landing' : 'loading'), [curtain, setCurtain] = useState(!HANDHELD), [progress, setProgress] = useState({ p: 0, label: 'Előkészítés' }), [locked, setLocked] = useState(false), [alive, setAlive] = useState(false)
   const [settings, setSettings] = useState<Settings>(loadSettings), [credits, setCredits] = useState(false), [place, setPlace] = useState(''), [fps, setFps] = useState(0), [credit, setCredit] = useState(''), [error, setError] = useState('')
 
   const [drag, setDrag] = useState(false), [status, setStatus] = useState<Status>(CALM), [prompt, setPrompt] = useState<Prompt | null>(null), [card, setCard] = useState<Card | null>(null), [edge, setEdge] = useState(false), refused = useRef(false), [game, setGame] = useState<GameView>(FREE), [banner, setBanner] = useState<{ id: number; e: GameEvent } | null>(null), [map, setMap] = useState(false), [trainer, setTrainer] = useState(false)
-  const event = useCallback((e: GameEvent | { type: 'slide' | 'vault' }) => {
-    if (e.type === 'slide' || e.type === 'vault') { sfx(e.type); return }
+  const event = useCallback((e: GameEvent | { type: 'slide' | 'vault' | 'rise' | 'dive' | 'enter' }) => {
+    if (e.type === 'slide' || e.type === 'vault' || e.type === 'rise' || e.type === 'dive' || e.type === 'enter') { sfx(e.type); return }
     const g = e as GameEvent; sfx(e.type === 'finish' && e.record ? 'record' : e.type, e.type === 'gate' ? e.n : 0); setBanner((b) => ({ id: (b?.id ?? 0) + 1, e: g }))
   }, [])
   const live = useRef(settings); live.current = settings
@@ -42,7 +42,7 @@ export function App() {
   const lockRef = useRef(lock); lockRef.current = lock
   /** Brings the whole game into memory. The menu appears only after this, so starting to play takes no time. */
   const load = useCallback(async () => {
-    const id = ++run.current; sim.current?.dispose(); sim.current = null; setPhase('loading'); setCurtain(true); setProgress({ p: 0, label: 'Előkészítés' }); let s: Simulator | undefined
+    const id = ++run.current; sim.current?.dispose(); sim.current = null; setPhase('loading'); setCurtain(true); setAlive(false); setProgress({ p: 0, label: 'Előkészítés' }); let s: Simulator | undefined
     try {
       if (!hasWebGL()) throw new Error('webgl')
       const mod = await import('./sim/Simulator'); if (id !== run.current) return
@@ -50,7 +50,7 @@ export function App() {
       s = new mod.Simulator(host.current!, live.current, { progress: (p, label) => { if (id === run.current) setProgress({ p, label }) }, lock: on(setLocked), place: on(setPlace), status: on(setStatus), prompt: on(setPrompt), card: on(setCard), game: on(setGame), event, edge: on(setEdge), fps: on(setFps), credit: on(setCredit) }); sim.current = s
       s.audio.volume = live.current.volume; await s.load(); if (id !== run.current) return
       if (import.meta.env.DEV) { const g = s; (window as any).__sim = g; const { SUN } = await import('./sim/sky'), dev = await import('./dev'); if (id !== run.current) return; (window as any).__cap = (o: any) => dev.capture(g, SUN, o); if (dev.devView(g)) { g.wake(); g.start(); g.player.enabled = true; if (location.search.includes('live')) g.setDrag(true); setPhase('walking'); return } }
-      setPhase('landing')
+      s.showcase(); setAlive(true); setPhase('landing')
     } catch (e) {
       if (id !== run.current) return
       console.error(e); s?.dispose(); sim.current = null
@@ -60,7 +60,7 @@ export function App() {
   const play = useCallback(async (route?: string) => {
     const s = sim.current, id = run.current; if (!s) { void load(); return } // the menu was opened after a failed start, or on a phone
     lock(); s.wake(); setPhase('leaving'); await s.ready; if (id !== run.current) return
-    let intro: Promise<void> | undefined; if (route) { s.startRun(route); s.player.enabled = true } else intro = s.playIntro(); s.start()
+    let intro: Promise<void> | undefined; if (route) { s.startRun(route); s.player.enabled = true } else intro = s.playIntro()
     await wait(700); if (id !== run.current) return; setPhase('intro')
     if (intro) await intro; else for (let i = 0; i < 40 && !s.active(); i++) await wait(40) // the browser may take a moment to hand over the mouse
     if (id !== run.current) return; setLocked(s.active()); setPhase('walking')
@@ -81,7 +81,8 @@ export function App() {
     <>
       <div ref={host} className="stage" data-on={phase !== 'loading' && phase !== 'error'} />
       {curtain && <Loading progress={progress.p} label={progress.label} done={phase !== 'loading' && phase !== 'error'} error={phase === 'error' ? error : ''} onRetry={() => void load()} onBack={quit} />}
-      {showLanding && <Landing leaving={phase === 'leaving'} settings={settings} onChange={change} onPlay={play} onCredits={() => setCredits(true)} />}
+      {showLanding && <Landing alive={alive} leaving={phase === 'leaving'} settings={settings} onChange={change} onPlay={play} onCredits={() => setCredits(true)} />}
+      {phase === 'intro' && <div className="arrival"><p><b>Kossuth tér</b><span>Debrecen</span></p><small>Bármelyik gomb: átugrás</small></div>}
       {phase === 'walking' && <Hud sim={sim} game={game} banner={banner} map={map} onMap={openMap} onAgain={restart} onLeave={leave} credit={credit} place={place} status={status} prompt={prompt} card={card} edge={edge} fps={fps} dim={paused} drag={drag} keys={settings.keys} onCard={setCard} />}
       {phase === 'walking' && <Trainer sim={sim} open={trainer} onOpen={setTrainer} paused={paused} fps={fps} keys={settings.keys} />}
       {paused && !credits && <Pause settings={settings} onChange={change} game={game} onResume={() => lock()} onRestart={restart} onRace={race} onLeave={() => { leave(); lock() }} onMap={() => { setMap(true); lock() }} onTrainer={() => { setTrainer(true); lock() }} onCredits={() => setCredits(true)} onQuit={quit} />}

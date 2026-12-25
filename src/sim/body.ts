@@ -37,6 +37,7 @@ export class Body {
   }
   /** Shows the real head for outside views; from the inside it only casts a shadow. */
   face(on: boolean) { this.wanted = on }
+  /** After a jump to another place: faces the new way at once. */ snap() { this.yaw = NaN }
 
   /** Rotates a bone around a world-space axis. */
   private turn(b: THREE.Object3D, axis: THREE.Vector3, a: number) { this.q3.setFromAxisAngle(axis, a); this.world(b, this.q3) }

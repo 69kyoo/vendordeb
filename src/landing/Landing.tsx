@@ -7,8 +7,8 @@ import { Routes } from '../ui/Routes'
 import { sfx } from '../ui/sfx'
 const PLACES = 12
 type Open = '' | 'routes' | 'options'
-/** Main menu. The picture behind it is rendered by the game itself and shifts a little with the mouse. */
-export function Landing({ leaving, settings, onChange, onPlay, onCredits }: { leaving: boolean; settings: Settings; onChange(s: Settings): void; onPlay(route?: string): void; onCredits(): void }) {
+/** Main menu. Behind it the loaded game plays itself; where it is not loaded yet (phones, a failed start) a picture rendered by the game stands in. */
+export function Landing({ alive, leaving, settings, onChange, onPlay, onCredits }: { alive: boolean; leaving: boolean; settings: Settings; onChange(s: Settings): void; onPlay(route?: string): void; onCredits(): void }) {
   const view = useRef<HTMLDivElement>(null), logo = useRef<HTMLDivElement>(null), nav = useRef<HTMLElement>(null), quiet = useRef(true), [open, setOpen] = useState<Open>(''), [done] = useState(loadProgress), times = ROUTES.filter((r) => done.best[r.id]).length
   useEffect(() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let raf = 0, tx = 0, ty = 0, x = 0, y = 0
@@ -25,8 +25,8 @@ export function Landing({ leaving, settings, onChange, onPlay, onCredits }: { le
   }
   const button = (run: () => void) => ({ disabled: leaving, onFocus: () => { if (!quiet.current) sfx('move') }, onClick: () => { sfx('select'); run() } }), toggle = (p: Open) => () => setOpen(open === p ? '' : p)
   return (
-    <main className="landing" data-leaving={leaving} data-open={Boolean(open)}>
-      <div className="landing-view"><div ref={view}><img src="/preview/landing.jpg" alt="" draggable={false} /></div></div>
+    <main className="landing" data-alive={alive} data-leaving={leaving} data-open={Boolean(open)}>
+      {!alive && <div className="landing-view"><div ref={view}><img src="/preview/landing.jpg" alt="" draggable={false} /></div></div>}
       <div className="front">
         <h1 aria-label="VENDORDEB"><div ref={logo}><Logo /></div></h1>
         <nav ref={nav} onKeyDown={key} aria-label="Főmenü">
