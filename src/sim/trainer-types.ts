@@ -1,6 +1,6 @@
 /** The contract between the trainer's engine (src/sim/trainer.ts) and its menu (src/ui/Trainer.tsx). */
 export type View = 'first' | 'close' | 'far' | 'front' | 'top'
-export type SkyName = 'day' | 'morning' | 'sunset' | 'night'
+export type SkyName = 'golden' | 'day' | 'morning' | 'sunset' | 'night'
 export interface TrainerState {
   /** Free flight through everything except the ground, along the view direction. */ fly: boolean
   /** Metres per second. Sprint triples it. */ flySpeed: number
@@ -13,6 +13,7 @@ export interface TrainerState {
   /** HUD is drawn (the trainer menu itself always is). */ hud: boolean
   sky: SkyName
   /** Multiplier of the normal haze. */ fog: number
+  /** Rain left on the ground, 0 to 1. */ wet: number
   houses: boolean; trees: boolean; birds: boolean; shadows: boolean
   /** Outlines of the collision shapes. */ solids: boolean
   /** Every small piece is drawn at any distance. */ detail: boolean

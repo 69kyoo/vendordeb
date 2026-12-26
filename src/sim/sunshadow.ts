@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { SUN } from './sky'
+/** Distance of the shadow's camera. A low sun needs a deep box: a tower's shadow is four times as long as the tower. */
+export const SUN_AT = 420, SUN_DEPTH = 800
 /** How many pieces a new shadow map is drawn in, one per frame. */
 export const TILES = 4
 /**
@@ -28,7 +30,7 @@ export class SunShadow {
   /** Moves in whole texels, so that edges of shadows do not crawl. */
   private aim(l: THREE.DirectionalLight, x: number, z: number) {
     const c = this.sun.shadow.camera, t = (c.right - c.left) / this.sun.shadow.mapSize.x, r = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), u = new THREE.Vector3().crossVectors(SUN, r), p = new THREE.Vector3(x, 0, z), a = p.dot(r), b = p.dot(u)
-    l.target.position.copy(p).addScaledVector(r, Math.round(a / t) * t - a).addScaledVector(u, Math.round(b / t) * t - b); l.position.copy(l.target.position).addScaledVector(SUN, 320); l.updateMatrixWorld(); l.target.updateMatrixWorld()
+    l.target.position.copy(p).addScaledVector(r, Math.round(a / t) * t - a).addScaledVector(u, Math.round(b / t) * t - b); l.position.copy(l.target.position).addScaledVector(SUN, SUN_AT); l.updateMatrixWorld(); l.target.updateMatrixWorld()
   }
   private piece() {
     const s = this.spare.shadow, c = s.camera, n = TILES, i = this.job % n, j = Math.floor(this.job / n), w = s.mapSize.x / n; if (s.map) { s.map.scissorTest = true; s.map.scissor.set(i * w, j * w, w, w) } // the very first piece creates the map and clears all of it

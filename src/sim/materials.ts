@@ -3,7 +3,10 @@ import { BOUNDS } from './bounds'
 import { rng } from './geo'
 import type { CityData, P2 } from './types'
 import { paletteTexture } from './world/map'
-export const shared = { time: { value: 0 }, /** Share of the picture that is drawn: textures and joints are kept as sharp as the finished picture. */ fine: { value: 1 }, /** Baked soft shade of the ground and the wear of the carriageways, both seen from above. */ shadeT: { value: null as THREE.Texture | null }, wearT: { value: null as THREE.Texture | null }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 }, /** Floodlights of the Nagytemplom. */ flood: { value: 0 } }
+export const shared = { /** Headlights: from the map into the car's own frame (x ahead, y up), and their strength. A light of its own would make every material dearer. */ beamM: { value: new THREE.Matrix4() }, beam: { value: 0 }, time: { value: 0 }, /** Share of the picture that is drawn: textures and joints are kept as sharp as the finished picture. */ fine: { value: 1 }, /** Baked soft shade of the ground and the wear of the carriageways, both seen from above. */ shadeT: { value: null as THREE.Texture | null }, wearT: { value: null as THREE.Texture | null }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 }, /** Floodlights of the Nagytemplom. */ flood: { value: 0 },
+  /** How much rain still lies on the ground, 0 to 1. */ wet: { value: 1 }, /** The city upside down as the wet ground shows it, the way into that picture, and whether there is one. */ mirrorT: { value: null as THREE.Texture | null }, mirrorM: { value: new THREE.Matrix4() }, mirrorK: { value: 0 } }
+/** Tilts the normal along the slope of a height in metres, so that cracks catch the light without any geometry. */
+const CARVE = /* glsl */ `vec3 vdCarve(vec3 n,float h){vec3 a=dFdx(vdW),b=dFdy(vdW),u=cross(b,n),v=cross(n,a);float d=dot(a,u);return normalize(abs(d)*n-sign(d)*(dFdx(h)*u+dFdy(h)*v)+n*1e-9);}`
 const NOISE = /* glsl */ `
 float vdHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vdNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vdHash(i),vdHash(i+vec2(1,0)),f.x),mix(vdHash(i+vec2(0,1)),vdHash(i+vec2(1,1)),f.x),f.y);}
@@ -25,13 +28,31 @@ const BOX = /* glsl */ `vec2 vdBox(vec3 p,vec3 n){n=normalize(n);if(abs(n.y)>.99
 /** Baked shade dims only the light of the sky, never the sun; light bouncing about in corners turns a little warm. */
 const SHADE = /* glsl */ `
 {float s=vdSh();vec3 k=mix(vec3(.2,.17,.14),vec3(1.),pow(vec3(s),vec3(.82,.9,1.)));reflectedLight.indirectDiffuse*=k;reflectedLight.indirectSpecular*=mix(.22,1.,s);}`
+/**
+ * Rain that has not dried yet. One mask drives everything: dry ground keeps a roughness of about 0.85, wet ground comes down to 0.2 and
+ * puddles to almost nothing. Water gathers in hollows, along kerbs and in the wheel tracks, and never under a roof.
+ */
+const WET = /* glsl */ `
+void vdSoak(inout vec3 col,float low){if(wet<=0.||vdN.y<.9||vdW.y>.3)return;
+float b=vdFbm(vdW.xz*.05+11.)*.72+vdFbm(vdW.xz*.42+4.)*.28+low+(wet-1.)*.45,open=smoothstep(.3,.6,vdSh());
+vdWetA=smoothstep(.39,.54,b)*open;vdPud=smoothstep(.58,.608,b)*open;col*=mix(vec3(1.),vec3(.5,.49,.5),vdWetA)*mix(1.,.8,vdPud);}
+float vdDamp(float r){return mix(mix(r,.2,vdWetA),.02,vdPud);}`
+/** The mirror picture takes the place of the sky's reflection. Rough ground reads it blurred, more so up and down than sideways. */
+const MIRROR = /* glsl */ `
+if(vdWetA>.01&&mirrorK>0.){vec4 h=mirrorM*vec4(vdW,1.);vec2 u=h.xy/h.w;vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
+ u+=(normal-up).xy*vec2(.16,.3)*(1.-.6*vdPud);float ro=material.roughness,l=max(0.,7.2*sqrt(ro)-.9),s=.0035+.05*ro,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+ vec3 c=textureLod(mirrorT,u+vec2(j*s*.4,j*s),l).rgb*.4+textureLod(mirrorT,u+vec2(-j*s*.4,(j+1.)*s),l).rgb*.3+textureLod(mirrorT,u+vec2(j*s*.3,(j-1.)*s),l).rgb*.3;
+ vec2 e=smoothstep(vec2(-.02),vec2(.03),u)*smoothstep(vec2(-.02),vec2(.03),1.-u);radiance=mix(radiance,c,smoothstep(0.,.35,vdWetA)*mirrorK*e.x*e.y);}`
+const BEAM = /* glsl */ `
+if(beam>0.){vec3 q=(beamM*vec4(vdW,1.)).xyz,n=mat3(beamM)*inverseTransformDirection(normal,viewMatrix);if(q.x>2.1&&q.x<90.)for(int i=0;i<2;i++){vec3 d=q-vec3(1.95,.64,float(i)*1.3-.65);vec2 a=d.yz/d.x;float r=dot(d,d),e=22000./(r+60.)*pow(max(-dot(n,d)/sqrt(r),0.),.55);
+ reflectedLight.directDiffuse+=vec3(1.,.93,.82)*beam*e/(1.+.12*e)*exp(-a.y*a.y*5.)*(smoothstep(.035,-.03,a.x)*.96+.04)*smoothstep(90.,45.,q.x)*BRDF_Lambert(mix(material.diffuseColor,vec3(.24),.3));}}`
 const AREA = `vec2((vdW.x-(${BOUNDS.x0.toFixed(1)}))/${(BOUNDS.x1 - BOUNDS.x0).toFixed(1)},(-vdW.z-(${BOUNDS.y0.toFixed(1)}))/${(BOUNDS.y1 - BOUNDS.y0).toFixed(1)})`
 function place(s: THREE.WebGLProgramParametersWithUniforms, extra = '', body = '') {
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;attribute float shade;varying float vdS;${BOX}${extra}`).replace('#include <beginnormal_vertex>', NORMAL).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}vdS=shade;${body}`)
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;varying float vdS;uniform sampler2D shadeT,wearT;uniform float fine;${NOISE}${BOX}
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;varying float vdS;uniform sampler2D shadeT,wearT,mirrorT;uniform mat4 mirrorM,beamM;uniform float beam,fine,wet,mirrorK;float vdWetA=0.,vdPud=0.;${NOISE}${BOX}
 vec2 vdMap(){return ${AREA};}
-float vdSh(){vec2 m=vdMap();if(vdN.y>.9&&vdW.y<.3&&all(greaterThan(m,vec2(0.)))&&all(lessThan(m,vec2(1.))))return texture2D(shadeT,m).r;return vdS;}`).replace('#include <aomap_fragment>', SHADE)
-  s.uniforms.shadeT = shared.shadeT; s.uniforms.wearT = shared.wearT; s.uniforms.fine = shared.fine
+float vdSh(){vec2 m=vdMap();if(vdN.y>.9&&vdW.y<.3&&all(greaterThan(m,vec2(0.)))&&all(lessThan(m,vec2(1.))))return texture2D(shadeT,m).r;return vdS;}${WET}`).replace('#include <aomap_fragment>', SHADE).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${MIRROR}${BEAM}`)
+  s.uniforms.shadeT = shared.shadeT; s.uniforms.wearT = shared.wearT; s.uniforms.fine = shared.fine; for (const n of ['wet', 'mirrorT', 'mirrorM', 'mirrorK', 'beamM', 'beam'] as const) s.uniforms[n] = shared[n]
   for (const [k, v, u] of [['map', 'map', 'vMapUv'], ['normal', 'normalMap', 'vNormalMapUv'], ['roughnessmap', 'roughnessMap', 'vRoughnessMapUv']]) { const c = k === 'normal' ? 'normal_fragment_maps' : `${k}_fragment`; s.fragmentShader = s.fragmentShader.replace(`#include <${c}>`, (THREE.ShaderChunk as Record<string, string>)[c].replaceAll(`texture2D( ${v}, ${u} )`, `texture2D( ${v}, ${u}, log2(fine) )`)) }
 }
 /** What years of traffic leave behind: polished wheel tracks, dust along the kerb, patches with sealed edges and cracks. The places come from `wear`. */
@@ -41,19 +62,23 @@ diffuseColor.rgb*=1.+w.r*(.13+.1*(n-.5));vdDull-=w.r*.16;
 float p=smoothstep(.42,.58,w.b),e=smoothstep(.2,.45,w.b)*(1.-smoothstep(.55,.8,w.b));diffuseColor.rgb*=mix(1.,.74+.12*n,p)*(1.-.3*e);vdDull+=p*.08-e*.2;
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.185,.15)*(.7+.6*n),smoothstep(.25,.9,w.g)*(.35+.4*n));
 vec2 q=vdW.xz+(vec2(vdNoise(vdW.xz*1.7),vdNoise(vdW.zx*1.7+5.))-.5)*1.1;float c=abs(vdNoise(q*.33)-.5)*3.,c2=abs(vdNoise(q*.9+17.)-.5)*1.1,a=smoothstep(.5,.72,vdFbm(vdW.xz*.045+3.)),wd=max(.012,px*.7);
-float cr=max((1.-smoothstep(wd*.4,wd*1.4,c)),(1.-smoothstep(wd*.4,wd*1.4,c2))*smoothstep(.62,.8,vdFbm(vdW.xz*.11)))*a*(1.-p)*min(1.,.012/wd+.12);diffuseColor.rgb*=1.-.62*cr;
+float cr=max((1.-smoothstep(wd*.4,wd*1.4,c)),(1.-smoothstep(wd*.4,wd*1.4,c2))*smoothstep(.62,.8,vdFbm(vdW.xz*.11)))*a*(1.-p)*min(1.,.012/wd+.12);diffuseColor.rgb*=1.-.62*cr;vdDeep=-.011*cr-.006*e;vdLow=.05*w.r+.13*smoothstep(.15,.9,w.g)+.05*e;
 float oil=smoothstep(.74,.9,vdNoise(vdW.xz*.8+40.))*(1.-w.r)*.22;diffuseColor.rgb*=1.-oil;vdDull-=oil*.7;}`
 /** Photographed ground and roof surfaces, projected in world space. */
-function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false, road = false) {
+function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false, road = false, ground = false) {
   m.onBeforeCompile = (s) => {
     place(s, '', '{vec2 q=vdBox(vdW,vdN);vMapUv=(mapTransform*vec3(q,1.)).xy;vNormalMapUv=(normalMapTransform*vec3(q,1.)).xy;vRoughnessMapUv=(roughnessMapTransform*vec3(q,1.)).xy;}')
     let col = `float mv=vdFbm(vdW.xz*.09+vdW.y*.11);float ms=vdFbm(vdW.xz*.7+vdW.y*.6);diffuseColor.rgb*=1.+(mv-.5)*${(macro * 1.3).toFixed(3)}+(ms-.5)*${(macro * 0.7).toFixed(3)};`
     if (grass) col += `{float g=vdFbm(vdW.xz*.35);float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.92,.2)*l*.72,.84)*mix(.62,1.1,g);}`
     if (road) col += ASPHALT
+    if (ground) col += 'vdSoak(diffuseColor.rgb,vdLow);'
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${col}`)
-    if (road) s.fragmentShader = s.fragmentShader.replace('vec4 diffuseColor', 'float vdDull=0.;vec4 diffuseColor').replace('#include <metalnessmap_fragment>', 'roughnessFactor=clamp(roughnessFactor+vdDull,.3,1.);\n#include <metalnessmap_fragment>')
+    s.fragmentShader = s.fragmentShader.replace('vec4 diffuseColor', 'float vdDull=0.,vdDeep=0.,vdLow=0.;vec4 diffuseColor')
+    if (road) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;${CARVE}`).replace('varying vec3 vdW;varying vec3 vdN;', 'varying vec3 vdN;')
+    if (ground) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', `roughnessFactor=vdDamp(clamp(${road ? 'mix(roughnessFactor,.85,.6)+vdDull' : 'roughnessFactor'},.3,1.));\n#include <metalnessmap_fragment>`)
+      .replace('#include <lights_physical_fragment>', `{${road ? 'vec3 c=vdCarve(vec3(0.,1.,0.),vdDeep);normal=normalize(normal+(viewMatrix*vec4(c-vec3(0.,1.,0.),0.)).xyz);' : ''}normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(vdPud,vdWetA*.45)));}\n#include <lights_physical_fragment>`)
   }
-  m.customProgramCacheKey = () => `boxed${macro}${grass}${road}`; return m
+  m.customProgramCacheKey = () => `boxed${macro}${grass}${road}${ground}`; return m
 }
 /**
  * Everything that is not photographed shares one material. A small table holds the colours of the Blender materials,
@@ -65,7 +90,7 @@ vec4 vdA=texelFetch(palT,ivec2(0,vdRow),0),vdB=texelFetch(palT,ivec2(1,vdRow),0)
 vec3 vdCol=vdA.rgb,vdNn=normalize(vdN),vdBump=vec3(0.);float vdRough=vdA.a,vdMetal=vdB.a;int vdK=int(vdC.a+.5);
 {vec2 q=vdBox(vdW,vdN),gx=dFdx(q)*fine,gy=dFdy(q)*fine;float px=max(length(dFdx(vdW)),length(dFdy(vdW)))*fine;vec3 T=abs(vdNn.y)>.995?vec3(1.,0.,0.):normalize(vec3(vdNn.z,0.,-vdNn.x)),B=cross(vdNn,T);
 float big=vdFbm(q*.35+vdNn.xz*7.),mid=vdFbm(q*1.9+3.7);
-if(vdK==0){vdCol=mix(vdCol,vec3(.038,.033,.028),smoothstep(.42,.85,mid)*vdD.x);vdRough=clamp(vdRough+(mid-.5)*.25,.04,1.);}
+if(vdK==0){vdCol*=1.+(big-.5)*.2+(mid-.5)*.12+(vdNoise(q*95.)*.6+vdNoise(q*260.+7.)*.4-.5)*.16*(1.-smoothstep(.002,.012,px));vdRough=clamp(vdRough+(big-.5)*.16,.04,1.);vdCol=mix(vdCol,vec3(.038,.033,.028),smoothstep(.42,.85,mid)*vdD.x);vdRough=clamp(vdRough+(mid-.5)*.25,.04,1.);}
 else if(vdK==1){
  vec2 u=q/vdD.y;vec3 n=textureGrad(plasterN,u,gx/vdD.y,gy/vdD.y).xyz*2.-1.;float keep=1.-smoothstep(.01,.05,px);vdBump=(T*n.x+B*n.y)*.55*keep;vdCol*=.9+.2*mid;
  float st=vdNoise(vec2(q.x*3.2,q.y*.24))*.6+vdNoise(vec2(q.x*9.,q.y*.5))*.4;if(abs(vdNn.y)<.6)vdCol=mix(vdCol,mix(vdCol,vec3(.156,.133,.105),.6),smoothstep(.5,1.,st)*vdD.x*.7);
@@ -88,7 +113,8 @@ else if(vdK==5||vdK==6){vec2 p=q*(vdK==5?28.:1.4);vec2 i=floor(p);float d1=9.,d2
 else if(vdK==7){float up=clamp(vdNn.y*.5+.5,0.,1.)*mid;vdCol=mix(vdCol,vdB.rgb,smoothstep(.22,.6,up)*.85);vdRough=.32+.3*mid;}
 else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+vdNoise(vec2(q.x*9.,q.y*140.))*.4;vdCol=mix(vdCol,vdB.rgb,mix(smoothstep(.25,.75,g),.5,smoothstep(.004,.03,px)));}
 }
-diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);`
+diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);
+if(vdK==3||vdK==9){vdRough=mix(vdRough,.85,.5);vdSoak(diffuseColor.rgb,0.);vdRough=vdDamp(vdRough);vdBump*=1.-.8*vdPud;}`
 /**
  * Night light worked out per pixel instead of with real lamps, after a blue-hour photograph: floodlights on the ground throw amber up
  * the front and the towers, undersides of cornices catch most of it, side walls little. The table's last number tells what shines.
@@ -152,12 +178,12 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   const tl = new THREE.TextureLoader(manager), aniso = Math.min(12, renderer.capabilities.getMaxAnisotropy()), all: Record<string, THREE.Material> = {}
   const tex = (url: string, srgb: boolean, size = 1) => { const t = tl.load(url); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); return t }
   /** PBR set from public/textures; `size` is the real width of one tile in metres. */
-  const pbr = (key: string, set: string, size: number, color: string, macro: number, bump = 1, grass = false, road = false) => {
-    const b = `textures/${set}`; all[key] = boxed(new THREE.MeshStandardMaterial({ map: tex(`${b}_diff.jpg`, true, size), normalMap: tex(`${b}_nor.jpg`, false, size), roughnessMap: tex(`${b}_arm.jpg`, false, size), color, normalScale: new THREE.Vector2(bump, bump) }), macro, grass, road)
+  const pbr = (key: string, set: string, size: number, color: string, macro: number, bump = 1, grass = false, road = false, ground = road) => {
+    const b = `textures/${set}`; all[key] = boxed(new THREE.MeshStandardMaterial({ map: tex(`${b}_diff.jpg`, true, size), normalMap: tex(`${b}_nor.jpg`, false, size), roughnessMap: tex(`${b}_arm.jpg`, false, size), color, normalScale: new THREE.Vector2(bump, bump) }), macro, grass, road, ground)
   }
   const sh = (shared.shadeT.value = tl.load('textures/map/shade.png')); sh.anisotropy = 4; const wr = (shared.wearT.value = wear(city)); wr.anisotropy = aniso
-  pbr('walk', 'concrete_pavement_02', 2.4, '#dccba6', 0.35); pbr('yard', 'concrete_pavement_02', 3, '#b9b2a4', 0.5); pbr('foot', 'concrete_pavement_02', 2, '#efe4cb', 0.35)
-  pbr('cycle', 'worn_asphalt', 3, '#ffb0a0', 0.3); pbr('lane', 'asphalt_02', 3.4, '#dcdad6', 0.5); pbr('road', 'asphalt_02', 4, '#c4c4c6', 0.4, 1, false, true)
+  pbr('walk', 'concrete_pavement_02', 2.4, '#dccba6', 0.35, 1, false, false, true); pbr('yard', 'concrete_pavement_02', 3, '#b9b2a4', 0.5, 1, false, false, true); pbr('foot', 'concrete_pavement_02', 2, '#efe4cb', 0.35, 1, false, false, true)
+  pbr('cycle', 'worn_asphalt', 3, '#ffb0a0', 0.3, 1, false, false, true); pbr('lane', 'asphalt_02', 3.4, '#dcdad6', 0.5, 1, false, false, true); pbr('road', 'asphalt_02', 4, '#c4c4c6', 0.4, 1, false, true)
   pbr('soil', 'brown_mud_leaves_01', 1.8, '#c9b8a4', 0.4); pbr('grass', 'leafy_grass', 2.6, '#dfe6cf', 0.3, 1.4, true)
   pbr('roof0', 'clay_roof_tiles_02', 2.4, '#d9ab98', 0.5, 1.3); pbr('roof1', 'grey_roof_tiles_02', 2.4, '#b9b0a8', 0.5); pbr('roof2', 'asphalt_02', 5, '#cfcbc3', 0.6); pbr('roof3', 'clay_roof_tiles_02', 2.4, '#a5796c', 0.5, 1.3)
   const picture = (key: string, file: string, p: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ map: tex(`textures/map/${file}`, true), roughness: 0.5, ...p }); m.onBeforeCompile = (s) => place(s); m.customProgramCacheKey = () => 'picture'; all[key] = m }

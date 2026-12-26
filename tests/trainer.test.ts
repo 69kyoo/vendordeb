@@ -22,7 +22,7 @@ const real = async () => {
 const make = (W = new CollisionWorld(), house = true) => {
   if (house) { W.addPolygon(HOUSE); W.addFootprint(HOUSE); W.bounds = { x0: -100, x1: 100, y0: -100, y1: 100 } }
   const store = vi.fn(), cam = new THREE.PerspectiveCamera(), p = new Player(cam, W, () => 0, () => S, () => true, () => true), g = new Game(landmarks(city, churchWorld(0, 6)), cleanProgress({}), () => {}, () => {}, store)
-  const stage = { sky: vi.fn(), layer: vi.fn(), moved: vi.fn(), redraw: vi.fn(), picture: vi.fn(async () => {}), renderer: { info: { render: { calls: 3, triangles: 9 } } } } satisfies Stage
+  const stage = { sky: vi.fn(), rain: vi.fn(), layer: vi.fn(), moved: vi.fn(), redraw: vi.fn(), picture: vi.fn(async () => {}), renderer: { info: { render: { calls: 3, triangles: 9 } } } } satisfies Stage
   p.place([0, 0], 0); p.enabled = true; const t = new Trainer({ player: p, game: g, world: W, ground: () => 0, scene: new THREE.Scene(), church: city.church, stage })
   const run = (s: number, each?: () => void) => { for (let i = 0; i < s * 60; i++) { t.update(1 / 60); p.update(1 / 60); g.update(p.pos, 1 / 60, !p.cheat.fly); t.view(cam, 1 / 60); each?.() } }
   return { p, t, g, cam, stage, store, run, W }

@@ -176,6 +176,7 @@ All 18 files in `public/audio/` are real recordings, cut, filtered, levelled and
 | `preview/landing.jpg` | Rendered by the simulator itself (`src/dev.ts`) | The game's own map, with a brighter sun than in play |
 | `src/ui/logo-paths.ts` | `tools/make_logo.mjs` | Letter outlines from Lilita One, crown and strokes drawn for this project |
 | `src/ui/vendordeb-hu.otf` | `tools/make_font.mjs` | Ő ő Ű ű, which Lilita One lacks, built from its own letters. Under the same licence, SIL OFL 1.1 |
+| `public/models/car.glb` | Red coupé modelled for this project by `blender/src/car.py`; own design, no make, badge or downloaded part | Its dimensions are typical values, not those of a real car |
 
 ## 7. Software
 

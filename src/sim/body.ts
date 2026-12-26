@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { MIRROR_LAYER } from './mirror'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { GAITS, cycleLength, type Player } from './player'
 import { BODY_LAYER } from './shadow'
@@ -34,11 +35,12 @@ export class Body {
     const cloth = new THREE.MeshPhysicalMaterial({ map, normalMap: nor, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.86, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8a8478') }), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
     // same features as the clothes, so that both use one shader program
     const skin = new THREE.MeshPhysicalMaterial({ map: hMap, normalMap: hNor, roughness: 0.68, sheen: 0.15, sheenRoughness: 0.5, sheenColor: new THREE.Color('#a0584a') }), locks = new THREE.MeshStandardMaterial({ map: hair, color: new THREE.Color(1.7, 1.65, 1.6), roughness: 0.72, alphaTest: 0.4, side: THREE.DoubleSide }), real = [skin, locks]; let hm!: THREE.SkinnedMesh
-    g.scene.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isMesh) return; const head = m.name === 'head'; if (head) { hm = m; for (const [a, n, k] of HEAD) m.geometry.addGroup(a, n, k) } m.material = head ? [...real, ghost] : cloth; m.castShadow = true; m.receiveShadow = !head; m.frustumCulled = false; m.layers.set(BODY_LAYER) })
+    g.scene.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isMesh) return; const head = m.name === 'head'; if (head) { hm = m; for (const [a, n, k] of HEAD) m.geometry.addGroup(a, n, k) } m.material = head ? [...real, ghost] : cloth; m.castShadow = true; m.receiveShadow = !head; m.frustumCulled = false; m.layers.set(BODY_LAYER); m.layers.enable(MIRROR_LAYER) })
     return new Body(g.scene as unknown as THREE.Group, g.animations, [cloth, ghost, ...real], { mesh: hm, ghost, real }, ground)
   }
   /** Shows the real head for outside views; from the inside it only casts a shadow. */
   face(on: boolean) { this.wanted = on }
+  /** The mirror picture always shows the real head. */ whole(on: boolean) { if (!this.shown) this.head.mesh.material = on ? this.head.real : this.head.ghost }
   /** After a jump to another place: faces the new way at once. */ snap() { this.yaw = NaN }
 
   /** Rotates a bone around a world-space axis. */

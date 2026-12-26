@@ -15,7 +15,7 @@ export async function capture(s: any, sunVec: any, o: { p: number[]; t: number[]
   s.body.group.visible = false; s.sun.color.set('#ffb775'); s.sun.intensity = 4.2; s.scene.environmentIntensity = 0.62; r.toneMappingExposure = o.exp; s.scene.fog.color.set('#c9a78c'); s.scene.fog.density = 0.0016
   if (o.day) { s.sun.color.set('#fff0cf'); s.sun.intensity = 4.6; s.scene.environmentIntensity = 1.5; s.scene.fog.color.set('#a9cdf2'); s.scene.fog.density = 0.0009 }
   s.scene.traverse((m: any) => { const u = m.material?.uniforms; if (u?.gain) { u.gain.value = o.sky ?? 0.75; u.sat.value = 0.7; u.hc.value.set('#f0b98c'); u.haze.value = 0.9; if (o.day) { u.gain.value = o.sky ?? 1.35; u.sat.value = 1.9; u.hc.value.set('#8fc4f5'); u.haze.value = 0.35 } } })
-  for (const l of [s.veg, s.town]) { l.last.set(1e9, 0, 0); l.update(c.position) } s.updateShadow(c.position, true); s.birds.update(12); for (let i = 0; i < 36; i++) { r.info.reset(); s.temporal.render(r, c, 0.016) }
+  for (const l of [s.veg, s.town]) { l.last.set(1e9, 0, 0); l.update(c.position) } s.updateShadow(c.position, true); s.birds.update(12); for (let i = 0; i < 36; i++) { r.info.reset(); s.temporal.render(r, c, 0.016, s.look) }
   if (o.dry) return r.domElement.toDataURL('image/jpeg', 0.8)
   const blob: Blob = await new Promise((q) => r.domElement.toBlob(q, 'image/jpeg', 0.86)); await fetch('/__capture', { method: 'POST', body: blob }); return blob.size
 }

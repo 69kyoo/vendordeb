@@ -146,6 +146,12 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .breath { height: 9px; margin-top: 4px; overflow: hidden; background: rgb(255 255 255 / .16); border-radius: 2px 2px 6px 6px }
 .breath i { display: block; height: 100%; background: #6fc36b; transform-origin: 0 0; transition: transform .15s linear, background .2s }
 .breath[data-tired='true'] i { background: var(--bad) }
+.breath[data-nitro='true'] i { background: #4aa3ff }
+.speed { position: absolute; right: var(--pad); bottom: var(--pad); text-align: right; font-variant-numeric: tabular-nums; transition: color .2s }
+.speed b { display: block; min-width: 3ch; font-family: var(--display); font-weight: 400; font-size: clamp(54px, 5.4vw, 104px); line-height: .9 }
+.speed p { margin-top: 4px; font-size: 18px; font-weight: 640 }
+.speed span { display: inline-block; min-width: 1.6em; margin-left: .6em; text-align: center; background: rgb(255 255 255 / .18); border-radius: 4px }
+.speed[data-nitro='true'] b { color: #8cc6ff }
 .gait { font-size: 16px; font-weight: 640 }
 .chart { transition: width .22s cubic-bezier(.2, .8, .3, 1) } .chart[data-reach='wide'] { width: clamp(330px, 32vw, 640px) }
 .marker[data-own='true'] i { background: #b45cff } .marker[data-own='true'][data-off='true'] i { background: var(--night); border-color: #b45cff }
@@ -193,6 +199,7 @@ kbd { display: inline-block; min-width: 27px; padding: 3px 7px; font: inherit; f
 .credit { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); max-width: 50vw; font-size: 11px; text-align: center }
 .fps { position: absolute; left: var(--pad); top: var(--pad); font-variant-numeric: tabular-nums }
 .guide { position: absolute; right: var(--pad); bottom: var(--pad); opacity: 0; transform: translateX(24px); transition: opacity .35s, transform .35s }
+.speed ~ .guide { bottom: calc(var(--pad) + clamp(100px, 9.5vw, 170px)) }
 .guide[data-on='true'] { opacity: 1; transform: none }
 .guide > p { margin-top: 14px; font-size: 14px }
 .keys { display: grid; gap: 8px; font-size: 15px; font-weight: 560 }

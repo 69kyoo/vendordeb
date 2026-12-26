@@ -15,8 +15,8 @@ export interface CityData {
 export type Quality = 'low' | 'medium' | 'high'
 export type Action = 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'run' | 'crouch' | 'jump' | 'interact'
 export type Keys = Record<Action, string>
-export interface Settings { sensitivity: number; smoothing: number; headBob: number; quality: Quality; volume: number; invertY: boolean; keys: Keys }
-export type Gait = 'idle' | 'walk' | 'run' | 'sprint' | 'crouch' | 'air' | 'sit' | 'slide' | 'vault' | 'fly'
+export interface Settings { sensitivity: number; smoothing: number; headBob: number; quality: Quality; /** Motion blur, 0 to 1. */ blur: number; volume: number; invertY: boolean; keys: Keys }
+export type Gait = 'idle' | 'walk' | 'run' | 'sprint' | 'crouch' | 'air' | 'sit' | 'slide' | 'vault' | 'fly' | 'drive'
 /** What the HUD needs to know about the walker, sent only when something changed. */
 export interface Status { gait: Gait; stamina: number; tired: boolean; running: boolean }
 export interface Prompt { id: string; verb: string; name: string }

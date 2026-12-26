@@ -2,7 +2,7 @@ import type { Action, Keys, Settings } from './sim/types'
 const KEY = 'vendordeb.settings'
 export const KEYS: Keys = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', run: 'KeyR', crouch: 'KeyC', jump: 'Space', interact: 'KeyE' }
 const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
-const base = (): Settings => ({ sensitivity: 1, smoothing: 0.15, headBob: calm() ? 0 : 1, quality: 'high', volume: 0.7, invertY: false, keys: { ...KEYS } })
+const base = (): Settings => ({ sensitivity: 1, smoothing: 0.15, headBob: calm() ? 0 : 1, quality: 'high', blur: calm() ? 0 : 0.6, volume: 0.7, invertY: false, keys: { ...KEYS } })
 const num = (v: unknown, lo: number, hi: number, d: number) => { const n = Number(v); return v === null || v === undefined || v === '' || Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n)) }
 /** Rebinding never leaves two actions on one key: the other action takes over the old key. */
 export function bind(keys: Keys, a: Action, code: string): Keys {
@@ -12,7 +12,7 @@ export function cleanSettings(raw: unknown): Settings {
   const b = base(), s = (raw && typeof raw === 'object' ? raw : {}) as Partial<Settings>, keys = { ...KEYS }
   for (const k of Object.keys(KEYS) as Action[]) { const v = s.keys?.[k]; if (typeof v === 'string' && /^[A-Za-z0-9]{2,20}$/.test(v) && v !== 'Escape') keys[k] = v }
   return {
-    sensitivity: num(s.sensitivity, 0.2, 3, b.sensitivity), smoothing: num(s.smoothing, 0, 1, b.smoothing), headBob: num(s.headBob, 0, 1, b.headBob), volume: num(s.volume, 0, 1, b.volume),
+    sensitivity: num(s.sensitivity, 0.2, 3, b.sensitivity), smoothing: num(s.smoothing, 0, 1, b.smoothing), headBob: num(s.headBob, 0, 1, b.headBob), blur: num(s.blur, 0, 1, b.blur), volume: num(s.volume, 0, 1, b.volume),
     quality: ['low', 'medium', 'high'].includes(s.quality as string) ? s.quality! : b.quality, invertY: Boolean(s.invertY), keys: new Set(Object.values(keys)).size === Object.keys(keys).length ? keys : { ...KEYS },
   }
 }

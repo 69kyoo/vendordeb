@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { MIRROR_LAYER } from '../mirror'
 import { Tree } from '@dgreenheck/ez-tree'
 import { ccw, inPolygon, rng } from '../geo'
 import { shared } from '../materials'
@@ -81,7 +82,7 @@ export class Vegetation {
         const deep = new Float32Array(p.count * 3), R = Math.max(bb.max.x, bb.max.z, 0.01); for (let i = 0; i < p.count; i++) { const y = (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1), q = Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / (R * 0.75)), v = 0.62 + 0.38 * Math.min(1, Math.max(q * q, y ** 3) * (0.72 + 0.4 * y)); deep.fill(v, i * 3, i * 3 + 3) } lm.geometry.setAttribute('color', new THREE.BufferAttribute(deep, 3))
         const leaf = leafMaterial(src.map!, d.tint, '.012*position.y'); leaf.vertexColors = true; this.cards.push(leaf); const bark = new THREE.MeshStandardMaterial({ map: bs.map, normalMap: bs.normalMap, color: '#b3a899', roughness: 0.95 })
         const cap = Math.max(1, trees.length), branch = new THREE.InstancedMesh(bm.geometry, bark, cap), leaves = new THREE.InstancedMesh(lm.geometry, leaf, cap)
-        for (const m of [branch, leaves]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m); const seen = { n: 0 }; m.userData.seen = seen; m.onBeforeShadow = () => { m.count = m.userData.all }; m.onAfterShadow = () => { m.count = seen.n } }
+        for (const m of [branch, leaves]) { m.frustumCulled = false; m.layers.enable(MIRROR_LAYER); m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m); const seen = { n: 0 }; m.userData.seen = seen; m.onBeforeShadow = () => { m.count = m.userData.all }; m.onAfterShadow = () => { m.count = seen.n } }
         leaves.receiveShadow = l < 2; sp.lods.push({ branch, leaves }); yield
       }
       for (const [x, y, , h] of trees) {
@@ -173,14 +174,14 @@ export class Vegetation {
     }
     this.fresh = true; return true
   }
-  private frustum = new THREE.Frustum(); private view = new THREE.Matrix4(); private seenFrom = new THREE.Matrix4(); private ball = new THREE.Sphere(); private fresh = true
+  private frustum = new THREE.Frustum(); private beside = new THREE.Frustum(); private view = new THREE.Matrix4(); private seenFrom = new THREE.Matrix4(); private ball = new THREE.Sphere(); private fresh = true
   /** Puts the trees in view first in every buffer. The camera draws only those, the shadow draws all. */
-  cull(c: THREE.Camera) {
+  cull(c: THREE.Camera, other?: THREE.Camera) {
     c.updateMatrixWorld(); this.view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (!this.fresh && this.view.equals(this.seenFrom)) return
-    this.fresh = false; this.seenFrom.copy(this.view); this.frustum.setFromProjectionMatrix(this.view)
+    this.fresh = false; this.seenFrom.copy(this.view); this.frustum.setFromProjectionMatrix(this.view); if (other) this.beside.setFromProjectionMatrix(this.view.multiplyMatrices(other.projectionMatrix, other.matrixWorldInverse))
     for (const s of this.species) s.lods.forEach((L, l) => {
       const all = s.sets[l] ?? []; let a = 0, b = all.length
-      for (const t of all) { this.ball.center.set(t.x, t.h / 2, t.z); this.ball.radius = t.h * 0.75; const k = this.frustum.intersectsSphere(this.ball) ? a++ : --b; L.branch.setMatrixAt(k, t.m); L.leaves.setMatrixAt(k, t.m); L.leaves.setColorAt(k, t.c) }
+      for (const t of all) { this.ball.center.set(t.x, t.h / 2, t.z); this.ball.radius = t.h * 0.75; const k = this.frustum.intersectsSphere(this.ball) || (other && this.beside.intersectsSphere(this.ball)) ? a++ : --b; L.branch.setMatrixAt(k, t.m); L.leaves.setMatrixAt(k, t.m); L.leaves.setColorAt(k, t.c) }
       for (const m of [L.branch, L.leaves]) { m.count = m.userData.seen.n = a; m.userData.all = all.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
     })
   }

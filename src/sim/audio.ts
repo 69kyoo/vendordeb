@@ -108,13 +108,32 @@ export class Ambience {
     const kind = surface === 'grass' ? 'grass' : surface === 'bed' || surface === 'tram' ? 'gravel' : 'stone', b = this.sprites[kind]; if (!b) return
     const [at, len] = SHOTS[kind][this.choose(kind)], s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), f = c.createBiquadFilter(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain * (kind === 'gravel' ? 0.6 : 1); p.pan.value = pan; f.type = 'lowpass'; f.frequency.value = rand(5200, 9000); s.connect(f).connect(g).connect(p).connect(this.duck!); s.start(c.currentTime + wait, at, len)
   }
+  private motor?: { osc: OscillatorNode[]; f: BiquadFilterNode; g: GainNode; air: BiquadFilterNode; hiss: GainNode; screech: GainNode; jet: GainNode }
+  /** The car's engine is made from oscillators and noise, no recording: `revs`, `gas`, `slip` and `boost` run from 0 to 1. */
+  engine(on: boolean, revs = 0, gas = 0, speed = 0, slip = 0, boost = false) {
+    const c = this.ctx; if (!c || !this.duck || c.state !== 'running') return; const t = c.currentTime
+    if (!this.motor) {
+      if (!on) return; const f = c.createBiquadFilter(), g = c.createGain(), bend = c.createWaveShaper(); f.type = 'lowpass'; f.Q.value = 1.1; g.gain.value = 0; bend.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.2)); f.connect(bend).connect(g).connect(this.duck)
+      const osc = ([['sawtooth', 1, 0.34], ['sawtooth', 0.5, 0.36], ['square', 1.503, 0.1], ['triangle', 0.25, 0.4]] as const).map(([type, k, v]) => { const o = c.createOscillator(), a = c.createGain(); o.type = type; a.gain.value = v; o.connect(a).connect(f); (o as OscillatorNode & { k: number }).k = k; o.start(); return o })
+      const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.start(); osc.push(n as unknown as OscillatorNode)
+      const band = (type: BiquadFilterType, hz: number, q: number) => { const e = c.createBiquadFilter(), v = c.createGain(); e.type = type; e.frequency.value = hz; e.Q.value = q; v.gain.value = 0; n.connect(e).connect(v).connect(this.duck!); return [e, v] as const }
+      const [air, hiss] = band('lowpass', 500, 0.3), [, screech] = band('bandpass', 1150, 7), [, jet] = band('bandpass', 420, 0.8); this.motor = { osc, f, g, air, hiss, screech, jet }
+    }
+    const M = this.motor, hz = 46 + 175 * revs; for (const o of M.osc) { const k = (o as OscillatorNode & { k?: number }).k; if (k) o.frequency.setTargetAtTime(hz * k, t, 0.03) } M.f.frequency.setTargetAtTime(240 + 1500 * revs * (0.4 + 0.6 * gas) + (boost ? 700 : 0), t, 0.06); M.g.gain.setTargetAtTime(on ? 0.05 + 0.07 * revs + 0.05 * gas : 0, t, on ? 0.08 : 0.25)
+    M.air.frequency.setTargetAtTime(300 + speed * 40, t, 0.2); M.hiss.gain.setTargetAtTime(on ? Math.min(0.13, speed * 0.0042) : 0, t, 0.2); M.screech.gain.setTargetAtTime(on ? slip * 0.32 : 0, t, 0.05); M.jet.gain.setTargetAtTime(on && boost ? 0.24 : 0, t, 0.08)
+  }
+  /** Metal against something solid. */
+  crash(v: number) {
+    const c = this.ctx; if (!c || !this.duck || c.state !== 'running') return; const t = c.currentTime, k = clamp(v / 14, 0.12, 1), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 13)
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), q = c.createGain(); n.buffer = b; f.type = 'lowpass'; f.frequency.value = 900 + 2600 * k; g.gain.value = 0.55 * k; n.connect(f).connect(g).connect(this.duck); n.start(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.2); q.gain.setValueAtTime(0.6 * k, t); q.gain.exponentialRampToValueAtTime(0.001, t + 0.28); o.connect(q).connect(this.duck); o.start(); o.stop(t + 0.3)
+  }
   /** Sound steps back behind the pause menu instead of being cut. */
   pause(on: boolean) { if (this.ctx && this.duck) this.duck.gain.setTargetAtTime(on ? 0.22 : 1, this.ctx.currentTime, on ? 0.25 : 0.5) }
   setVolume(v: number) { this.volume = v; if (this.ctx && this.out && this.city) this.out.gain.setTargetAtTime(v * LOUD, this.ctx.currentTime, 0.1) }
   hidden(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()) }
   get debug() { return { ctx: this.ctx, out: this.out, beds: Object.fromEntries([...Object.entries(this.beds), ...this.roads.map((r, i) => [`road${i}`, r.bed] as const), ...(this.water ? [['water', this.water.bed] as const] : [])]), sprites: Object.keys(this.sprites) } }
   dispose() {
-    const c = this.ctx; this.ctx = undefined; if (!c) return; const all = [...Object.values(this.beds), ...this.roads.map((r) => r.bed), ...(this.water ? [this.water.bed] : [])]; this.out?.gain.setTargetAtTime(0, c.currentTime, 0.12); this.city = undefined
+    const c = this.ctx; this.ctx = undefined; if (!c) return; this.motor?.osc.forEach((o) => o.stop()); this.motor = undefined; const all = [...Object.values(this.beds), ...this.roads.map((r) => r.bed), ...(this.water ? [this.water.bed] : [])]; this.out?.gain.setTargetAtTime(0, c.currentTime, 0.12); this.city = undefined
     setTimeout(() => { all.forEach((b) => b.dispose()); void c.close() }, 600)
   }
 }

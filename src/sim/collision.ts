@@ -2,7 +2,7 @@ import { inPolygon, segDist } from './geo'
 import type { P2 } from './types'
 const CELL = 8
 interface Seg { a: P2; b: P2; top: number; vault?: number }
-interface Disc { x: number; y: number; r: number; top: number }
+export interface Disc { x: number; y: number; r: number; top: number }
 interface Deck { p: P2[]; top: number }
 const ALWAYS = Infinity
 /**
@@ -11,6 +11,7 @@ const ALWAYS = Infinity
  */
 export class CollisionWorld {
   private segs = new Map<string, Seg[]>(); private discs = new Map<string, Disc[]>(); private decks = new Map<string, Deck[]>()
+  /** Obstacles that change their place: the parked car. */ movers: Disc[] = []
   bounds = { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity }
   private put<T>(m: Map<string, T[]>, x0: number, y0: number, x1: number, y1: number, v: T) {
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) { const k = `${i},${j}`; const l = m.get(k); if (l) l.push(v); else m.set(k, [v]) }
@@ -65,7 +66,7 @@ export class CollisionWorld {
   /** Whether a circle on the ground touches nothing. `move` cannot answer this: it also stays put when it is wedged. */
   clear(x: number, y: number, r: number): boolean {
     const k = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`, b = this.bounds; if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false
-    return !(this.segs.get(k) ?? []).some((s) => segDist(x, y, s.a, s.b)[0] < r - 0.01) && !(this.discs.get(k) ?? []).some((d) => Math.hypot(x - d.x, y - d.y) < r + d.r - 0.01)
+    return !(this.segs.get(k) ?? []).some((s) => segDist(x, y, s.a, s.b)[0] < r - 0.01) && !(this.discs.get(k) ?? []).some((d) => Math.hypot(x - d.x, y - d.y) < r + d.r - 0.01) && !this.movers.some((d) => Math.hypot(x - d.x, y - d.y) < r + d.r - 0.01)
   }
   /** Whether someone standing here can walk off in at least one direction. */
   private roomy([x, y]: P2, r: number) { for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4); if ([0.3, 0.6, 0.9, 1.2].every((d) => this.clear(x + c * d, y + s * d, r))) return true } return false }
@@ -102,7 +103,7 @@ export class CollisionWorld {
           if (d < 1e-6 || crossed) { ox = (nx / l) * side; oy = (ny / l) * side } else { ox /= d; oy /= d }
           x = cx + ox * r; y = cy + oy * r; hit = true
         }
-        for (const o of this.discs.get(k) ?? []) { if (z >= o.top - 0.12) continue; const d = Math.hypot(x - o.x, y - o.y), R = r + o.r; if (d < R - 1e-6) { const q = d || 1; x = o.x + ((x - o.x) / q) * R; y = o.y + ((y - o.y) / q) * R; hit = true } }
+        for (const o of this.movers.length ? [...(this.discs.get(k) ?? []), ...this.movers] : this.discs.get(k) ?? []) { if (z >= o.top - 0.12) continue; const d = Math.hypot(x - o.x, y - o.y), R = r + o.r; if (d < R - 1e-6) { const q = d || 1; x = o.x + ((x - o.x) / q) * R; y = o.y + ((y - o.y) / q) * R; hit = true } }
         if (!hit) break
       }
       if (hit) { x = px; y = py; break } // wedged in a corner: stay put

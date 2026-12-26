@@ -26,7 +26,7 @@ npm test
 | R | switch between walking and running |
 | Space | jump, or vault a hedge, flower bed or fence in front of you |
 | Left Ctrl or C | crouch, or slide when sprinting |
-| E | sit down, read about a monument |
+| E | get into the car, sit down, read about a monument |
 | M | map (pauses the game) |
 | T | restart the timed run |
 | Esc | pause menu |
@@ -36,6 +36,10 @@ npm test
 | F4 | trainer |
 
 The whole city loads before the main menu appears, so starting is immediate and returning to the menu keeps it loaded. Touch-only devices load it when Play is pressed and see a still picture until then.
+
+### Car
+
+A red coupé waits near the start line, off the tram tracks. Walk up to it and press E. W accelerates, S brakes and reverses, A and D steer, Space is the handbrake, Left Shift burns nitro (it refills by itself), V switches between two cameras behind the car and one on the bonnet, and E gets out once the car stands still. Wet ground has less grip. The headlights light the road at night. The car collides with buildings, trees and furniture; there is no traffic and no damage.
 
 ### Map and radar
 
@@ -52,10 +56,22 @@ F4 opens a menu for testing. Arrow keys or numpad 8, 2, 4, 6 move in it, Enter s
 - Player: flight (look where you want to go, Space up, C down, Shift three times faster), walking through walls, endless stamina, running speed, jump, gravity
 - Camera: inside, outside, distant, front and bird's-eye view, field of view, body and HUD on or off
 - Teleport: all twelve places, four high viewpoints, the current target, one saved position
-- World: afternoon, morning, sunset and night, haze, speed of time, houses, trees and birds on or off
+- World: golden hour (the default), afternoon, morning, sunset and night, haze, wet ground, speed of time, houses, trees and birds on or off
 - Testing: automatic tour, collision outlines, shadows, full detail, live data, picture without HUD, mark or clear discoveries
 
 A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour. Night is the blue hour: the Nagytemplom is floodlit in amber and its lower windows are lit, both worked out in the shader (`src/sim/materials.ts`) after a photograph. Street lamps glow but do not light the ground.
+
+### Picture
+
+The default light is one warm sun 14 degrees above the horizon. Rain has not dried yet: one noise mask sets the roughness of the ground, about 0.85 where dry, 0.2 where wet and near 0 in puddles. Order of a frame: the city mirrored below the ground, the city with ambient occlusion, height fog with light rays, the temporal resolve, motion blur by the speed of each object, bloom of what is brighter than white, and the ACES curve last.
+
+| Quality | Reflection | Fog with rays, motion blur, bloom, ambient occlusion |
+| --- | --- | --- |
+| High | 42% of the picture's size | yes |
+| Medium | 30% | yes, fewer steps |
+| Low | none, and less standing water | none |
+
+Motion blur has its own slider under Beállítások and is off with reduced motion. Time per frame while driving on Hatvan utca at 1600 × 900 (one measurement, other programs running): high 12.5 ms, medium 11.5 ms, low 6.8 ms. On high the reflection takes about 2.7 ms of that and the other new effects less than 1 ms together.
 
 ## Keys
 
@@ -69,7 +85,9 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/sim/game.ts`, `gates.ts` | landmarks, timed routes, medals, saved progress (in the browser's local storage), light gates |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
 | `src/sim/temporal.ts`, `sunshadow.ts` | draws fewer pixels and rebuilds the full picture from the last frames, holds 60 frames per second, tone curve; the city's shadow, renewed piece by piece |
+| `src/sim/mirror.ts`, `post.ts` | reflection on wet ground; fog, motion blur and bloom |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
+| `src/sim/car.ts`, `src/sim/world/car.ts` | how the car drives; its model, flames and cameras |
 | `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |
 | `src/sim/audio.ts`, `interact.ts` | sound layers, things to use and read about |
 | `src/sim/world/map.ts`, `src/sim/materials.ts` | loads the Blender map, shows small parts only nearby, and shades it |

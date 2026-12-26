@@ -8,9 +8,9 @@ import type { TrainerApi, TrainerInfo, TrainerState, View } from './trainer-type
 import type { P2 } from './types'
 import { churchWorld } from './world/church'
 
-export const DEFAULTS: TrainerState = { fly: false, flySpeed: 14, clip: false, breath: false, speed: 1, jump: 1, gravity: 1, time: 1, view: 'first', fov: 0, body: true, hud: true, sky: 'day', fog: 1, houses: true, trees: true, birds: true, shadows: true, solids: false, detail: false, stats: false }
+export const DEFAULTS: TrainerState = { fly: false, flySpeed: 14, clip: false, breath: false, speed: 1, jump: 1, gravity: 1, time: 1, view: 'first', fov: 0, body: true, hud: true, sky: 'golden', fog: 1, wet: 1, houses: true, trees: true, birds: true, shadows: true, solids: false, detail: false, stats: false }
 /** The part of the simulator that owns the picture. */
-export interface Stage { sky(k: Sky, fog: number): void; layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean): void; moved(): void; redraw(): void; picture(): Promise<void>; readonly renderer: { info: { render: { calls: number; triangles: number } } } }
+export interface Stage { sky(k: Sky, fog: number): void; rain(k: number): void; layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean): void; moved(): void; redraw(): void; picture(): Promise<void>; readonly renderer: { info: { render: { calls: number; triangles: number } } } }
 interface Deps { player: Player; game: Game; world: CollisionWorld; ground(x: number, y: number): number; scene: THREE.Object3D; church: P2[]; stage: Stage }
 interface Spot { p: P2; h: number; at: P2; look: number }
 /** Viewpoints in the air: standing point, height, and what they look at. */
@@ -79,7 +79,7 @@ export class Trainer implements TrainerApi {
   private put<K extends keyof TrainerState>(k: K, v: TrainerState[K]) {
     const { player: P, stage, scene, world, ground } = this.d, S = this.state, was = S[k]; S[k] = v; if ((CHEATS as readonly string[]).includes(k)) (P.cheat as Record<string, unknown>)[k] = v
     if (k === 'fly') { if (v) { P.standUp(); P.vz = 4 } else if (was) { if (S.clip) P.airTime = 0; else P.settle() } } else if (k === 'clip' && !v && was && !S.fly) P.settle()
-    else if (k === 'sky' || k === 'fog') stage.sky(SKIES[S.sky], S.fog); else if ((LAYERS as readonly string[]).includes(k)) stage.layer(k as (typeof LAYERS)[number], v as boolean)
+    else if (k === 'sky' || k === 'fog') stage.sky(SKIES[S.sky], S.fog); else if (k === 'wet') stage.rain(S.wet); else if ((LAYERS as readonly string[]).includes(k)) stage.layer(k as (typeof LAYERS)[number], v as boolean)
     else if (k === 'solids') { if (v && !this.box) scene.add((this.box = cages(world, ground))); if (this.box) this.box.visible = v as boolean }
     if (this.cheating) this.spoil()
   }

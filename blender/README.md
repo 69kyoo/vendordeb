@@ -34,6 +34,16 @@ Az export a szkriptekből épít, ezért a `.blend` fájlban kézzel végzett m�
 
 Az újraépítés felülírja a `.blend` fájlt. Ha kézzel módosítod, mentsd más néven.
 
+## Az autó
+
+Külön szkript építi a `public/models/car.glb` fájlt; a pályától független, a többi lépés nem kell hozzá.
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P blender/src/car.py
+```
+
+`-- save=0 shot=kep.png` után nem ment, csak képet készít. A kocsi saját tervezésű, márkajelzés nélkül. Részei: `body`, egyszerűsített távoli változata (`body_far`), `wheel` és `caliper`; a kerekeket a játék helyezi el és forgatja. A tengelyek helye és a kerék mérete a `src/sim/car.ts` elején is szerepel, ha itt változik, ott is át kell írni.
+
 ## Modulok (`src/`)
 
 A `build.py` ebben a sorrendben futtatja az építő modulokat: `church`, `ground`, `houses`, `monuments`, `places`, `malls`, `furniture`, `tram`, `plants`.

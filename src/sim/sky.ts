@@ -6,16 +6,18 @@ const EL = (48 * Math.PI) / 180, AZ = (215 * Math.PI) / 180
 export const SUN = new THREE.Vector3(Math.cos(EL) * Math.sin(AZ), Math.sin(EL), -Math.cos(EL) * Math.cos(AZ))
 const angle = () => Math.atan2(SUN.z, SUN.x)
 /** The time of day is light, haze and exposure over the same photographed sky; only the first one is the sky as it was shot. */
-export interface Sky { az: number; el: number; color: string; sun: number; env: number; exposure: number; fog: string; density: number; gain: number; sat: number; hc: string; haze: number; glow: number; /** Colour cast of the sky picture. */ tint: string; /** Evens out the contrast between clouds and clear sky. */ soft: number; /** Blue light from the sky after sunset. */ hemi: number; /** Church floodlights. */ flood: number }
+export interface Sky { az: number; el: number; color: string; sun: number; env: number; exposure: number; fog: string; density: number; gain: number; sat: number; hc: string; haze: number; glow: number; /** Colour cast of the sky picture. */ tint: string; /** Evens out the contrast between clouds and clear sky. */ soft: number; /** Blue light from the sky after sunset. */ hemi: number; /** Church floodlights. */ flood: number; /** Fog that lies on the ground, per metre. */ mist: number }
 export const SKIES: Record<SkyName, Sky> = {
-  day: { az: 215, el: 48, color: '#fff0d8', sun: 3.7, env: 1.35, exposure: 0.95, fog: '#b9c9d8', density: 0.00125, gain: 1.5, sat: 0.86, hc: '#c3d2e0', haze: 0.6, glow: 0, tint: '#ffffff', soft: 0, hemi: 0, flood: 0 },
-  morning: { az: 98, el: 22, color: '#ffdcae', sun: 3.5, env: 1, exposure: 0.95, fog: '#d3d0c6', density: 0.0019, gain: 1.25, sat: 0.72, hc: '#ead6bd', haze: 0.85, glow: 0, tint: '#ffffff', soft: 0, hemi: 0, flood: 0 },
-  sunset: { az: 268, el: 9, color: '#ffa866', sun: 6, env: 1, exposure: 1.2, fog: '#c9a78c', density: 0.0016, gain: 0.75, sat: 0.7, hc: '#f0b98c', haze: 0.9, glow: 1.6, tint: '#ffffff', soft: 0, hemi: 0, flood: 0.25 },
+  // the default: one warm sun low over the roofs after a shower
+  golden: { az: 228, el: 14, color: '#ffbe7d', sun: 10.5, env: 1.2, exposure: 0.9, fog: '#d8b793', density: 0.001, gain: 1.32, sat: 0.52, hc: '#f6c594', haze: 0.95, glow: 0.5, tint: '#fff0e0', soft: 0.06, hemi: 0, flood: 0, mist: 0.0075 },
+  day: { az: 215, el: 48, color: '#fff0d8', sun: 3.7, env: 1.35, exposure: 0.95, fog: '#b9c9d8', density: 0.00125, gain: 1.5, sat: 0.86, hc: '#c3d2e0', haze: 0.6, glow: 0, tint: '#ffffff', soft: 0, hemi: 0, flood: 0, mist: 0.0006 },
+  morning: { az: 98, el: 22, color: '#ffdcae', sun: 3.5, env: 1, exposure: 0.95, fog: '#d3d0c6', density: 0.0019, gain: 1.25, sat: 0.72, hc: '#ead6bd', haze: 0.85, glow: 0, tint: '#ffffff', soft: 0, hemi: 0, flood: 0, mist: 0.006 },
+  sunset: { az: 268, el: 9, color: '#ffa866', sun: 6, env: 1, exposure: 1.2, fog: '#c9a78c', density: 0.0016, gain: 0.75, sat: 0.7, hc: '#f0b98c', haze: 0.9, glow: 1.6, tint: '#ffffff', soft: 0, hemi: 0, flood: 0.25, mist: 0.006 },
   // blue hour: the church floodlit in amber under a deep blue, cloudy sky
-  night: { az: 150, el: 44, color: '#8fb0ff', sun: 0.35, env: 0.1, exposure: 1.3, fog: '#16264a', density: 0.0022, gain: 0.95, sat: 0.12, hc: '#8fb4ff', haze: 0.5, glow: 4.5, tint: '#4a78d2', soft: 0.32, hemi: 0.42, flood: 0.92 },
+  night: { az: 150, el: 44, color: '#8fb0ff', sun: 0.35, env: 0.1, exposure: 1.3, fog: '#16264a', density: 0.0022, gain: 0.95, sat: 0.12, hc: '#8fb4ff', haze: 0.5, glow: 4.5, tint: '#4a78d2', soft: 0.32, hemi: 0.42, flood: 0.92, mist: 0.0025 },
 }
 /** The menu's hour: the floodlit church under a deep blue sky. The sun already stands where it does by day, so neither the clouds nor the shadows move when day breaks. */
-export const DUSK: Sky = { ...SKIES.night, az: SKIES.day.az, el: SKIES.day.el, density: 0.003, exposure: 1.45, hemi: 0.6 }
+export const DUSK: Sky = { ...SKIES.night, az: SKIES.golden.az, el: SKIES.golden.el, density: 0.003, exposure: 1.45, hemi: 0.6 }
 const DAWN: Sky = { ...DUSK, color: '#ff9d57', sun: 3.4, env: 0.55, exposure: 1.1, fog: '#c99a83', density: 0.0024, gain: 0.95, sat: 0.55, hc: '#ffb98a', haze: 0.95, glow: 2.2, tint: '#ffd2b4', soft: 0.12, hemi: 0.18, flood: 0.6 }
 const c0 = new THREE.Color(), c1 = new THREE.Color()
 export function mixSky(a: Sky, b: Sky, k: number): Sky { const o = { ...a } as Record<string, number | string>, q = b as unknown as Record<string, number | string>; for (const n in o) { const v = o[n]; o[n] = typeof v === 'number' ? v + ((q[n] as number) - v) * k : `#${c0.set(v).lerp(c1.set(q[n] as string), k).getHexString()}` } return o as unknown as Sky }
@@ -36,7 +38,7 @@ const dome = (map: THREE.Texture, top: number, gain: number, haze: number, sat: 
   const o = new THREE.Mesh(new THREE.SphereGeometry(2600, 48, 32), m); o.frustumCulled = false; o.renderOrder = -10; return o
 }
 export async function createSky(manager: THREE.LoadingManager, renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-  aimSun(SKIES.day.az, SKIES.day.el) // an earlier game may have left it at night
+  aimSun(SKIES.golden.az, SKIES.golden.el) // an earlier game may have left it at night
   const [ldr, hdr] = await Promise.all([new THREE.TextureLoader(manager).loadAsync('env/sky.jpg'), new HDRLoader(manager).loadAsync('env/env_1k.hdr')])
   ldr.colorSpace = THREE.SRGBColorSpace
   const sky = dome(ldr, 1690 / 3072, 1.5, 0.6, 0.86); scene.add(sky)

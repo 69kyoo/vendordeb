@@ -25,6 +25,7 @@ export class Player {
   /** 0..1: how far the body has gone down into a slide. */ slide = 0; sliding = false; private slideWait = 0; private wasCrouch = false; private hop?: { from: P2; to: P2; top: number; t: number; dur: number; z0: number; z1: number; v: number }; private lastYaw = 0; private lean = 0
   /** Set by the trainer. Multipliers of the normal value, except `flySpeed` in m/s. */
   readonly cheat = { fly: false, flySpeed: 14, clip: false, breath: false, speed: 1, jump: 1, gravity: 1 }
+  /** Sits in the car: the car sets the place, the player only looks around. */ riding = false; /** Seconds since the mouse last moved. */ idle = 0
   onSlide?: (on: boolean) => void; onVault?: () => void
   onStep?: (gait: Gait, left: boolean) => void; onLand?: (speed: number) => void; onJump?: () => void
   private held = new Set<string>(); private off: (() => void)[] = []; private lookYaw = 0; private lookPitch = 0; private dipV = 0; private wantJump = 0; private lag = new THREE.Vector2(); private sway = new THREE.Vector3(); private stand: P2 = [0, 0]; private fov = 0; private bobA = 0
@@ -40,7 +41,7 @@ export class Player {
     on('mousemove', (e) => {
       if (!this.enabled || !this.looking(e)) return
       const s = this.settings(), k = 0.0021 * s.sensitivity, mx = Math.max(-220, Math.min(220, e.movementX)), my = Math.max(-220, Math.min(220, e.movementY))
-      this.lookYaw -= mx * k; this.lookPitch = Math.max(-1.48, Math.min(1.48, this.lookPitch - my * k * (s.invertY ? -1 : 1)))
+      if (mx || my) this.idle = 0; this.lookYaw -= mx * k; this.lookPitch = Math.max(-1.48, Math.min(1.48, this.lookPitch - my * k * (s.invertY ? -1 : 1)))
     })
   }
   action(code: string): Action | undefined { const k = this.settings().keys; for (const a in k) if (k[a as Action] === code) return a as Action; return SECOND[code] }
@@ -49,7 +50,7 @@ export class Player {
   /** Test and tour helper: holds or lets go of an action as if its key was pressed. */
   hold(a: Action, on = true) { const c = this.settings().keys[a]; if (on) { this.held.add(c); if (a === 'jump') this.wantJump = BUFFER } else this.held.delete(c) }
   place(p: P2, yaw: number, pitch = 0) {
-    this.pos = [...p]; this.yaw = this.lookYaw = yaw; this.pitch = this.lookPitch = pitch; this.feet = this.level = this.ground(...p); this.vel.set(0, 0); this.vz = 0; this.grounded = true; this.seat = this.hop = undefined; this.stopSlide(); this.slide = this.lean = 0; this.lastYaw = yaw; this.sit = this.dip = this.dipV = this.airTime = 0; this.lag.set(0, 0); this.apply(0)
+    this.pos = [...p]; this.yaw = this.lookYaw = yaw; this.pitch = this.lookPitch = pitch; this.feet = this.level = this.ground(...p); this.vel.set(0, 0); this.vz = 0; this.grounded = true; this.seat = this.hop = undefined; this.riding = false; this.stopSlide(); this.slide = this.lean = 0; this.lastYaw = yaw; this.sit = this.dip = this.dipV = this.airTime = 0; this.lag.set(0, 0); this.apply(0)
   }
   reset() { this.stamina = 1; this.tired = false; this.running = true; this.crouch = 0; this.distance = 0 }
   /** Turns the head without moving. */ look(yaw: number, pitch: number) { this.lookYaw = this.yaw + wrap(yaw - this.yaw); this.lookPitch = Math.max(-1.48, Math.min(1.48, pitch)) }
@@ -68,12 +69,12 @@ export class Player {
   standUp() { this.seat = undefined }
   get speed() { return this.vel.length() }
   get gait(): Gait {
-    if (this.cheat.fly) return 'fly'
+    if (this.cheat.fly) return 'fly'; if (this.riding) return 'drive'
     if (this.seat) return 'sit'; if (this.hop) return 'vault'; if (this.sliding) return 'slide'; if (!this.grounded && this.airTime > 0.12) return 'air'
     const v = this.speed; if (this.crouch > 0.5) return 'crouch'; return v < 0.25 ? 'idle' : v < (WALK + RUN) / 2 ? 'walk' : v < (RUN + SPRINT) / 2 ? 'run' : 'sprint'
   }
   update(dt: number) {
-    if (dt <= 0) { this.apply(0); return }
+    if (dt <= 0) { this.apply(0); return } this.idle += dt; if (this.riding) { this.wantJump = 0; this.level = this.feet; this.stamina = Math.min(1, this.stamina + dt / 7); this.apply(dt); return }
     const n = Math.max(1, Math.ceil(dt * 75)); for (let i = 0; i < n; i++) this.step(dt / n)
     this.apply(dt)
   }

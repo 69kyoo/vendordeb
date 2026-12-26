@@ -13,7 +13,7 @@ export interface Row {
 }
 export const TITLES: Record<PageId, string> = { root: 'Főmenü', player: 'Játékos', camera: 'Kamera', teleport: 'Teleport', world: 'Világ', test: 'Tesztelés' }
 export const VIEWS: [View, string][] = [['first', 'Belső'], ['close', 'Külső'], ['far', 'Külső, távoli'], ['front', 'Szemből'], ['top', 'Madártávlat']]
-const SKIES: [SkyName, string][] = [['morning', 'Reggel'], ['day', 'Délután'], ['sunset', 'Naplemente'], ['night', 'Éjszaka']]
+const SKIES: [SkyName, string][] = [['golden', 'Alacsony nap'], ['morning', 'Reggel'], ['day', 'Délután'], ['sunset', 'Naplemente'], ['night', 'Éjszaka']]
 const FACTORS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10], times = (v: number) => `${String(v).replace('.', ',')}×`
 /** The next entry of a sorted list of numbers, stopping at both ends. */
 export function step(list: number[], now: number, d: 1 | -1) { const l = d > 0 ? list.find((v) => v > now + 1e-6) : [...list].reverse().find((v) => v < now - 1e-6); return l ?? now }
@@ -48,7 +48,7 @@ export function rows(page: PageId, t: TrainerApi): Row[] {
   ]
   if (page === 'world') return [
     { id: 'sky', label: 'Napszak', note: 'A nap állása és a fények színe. A felhőkép ugyanaz marad.', value: SKIES.find((v) => v[0] === s.sky)?.[1], change: (d) => t.set('sky', cycle(SKIES, s.sky, d)) },
-    number('fog', 'Pára', 'A távoli dolgok elhalványulása.', [0, 0.5, 1, 2, 4, 8, 16], (v) => (v ? times(v) : 'nincs')), number('time', 'Idő sebessége', 'Lassítás vagy gyorsítás, a futam órája is követi.', [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3], times),
+    number('fog', 'Pára', 'A távoli dolgok elhalványulása.', [0, 0.5, 1, 2, 4, 8, 16], (v) => (v ? times(v) : 'nincs')), number('wet', 'Nedves utak', 'Mennyi eső maradt az úton és a tereken.', [0, 0.5, 0.75, 1, 1.25], (v) => (v ? `${Math.round(v * 100)}%` : 'száraz')), number('time', 'Idő sebessége', 'Lassítás vagy gyorsítás, a futam órája is követi.', [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3], times),
     toggle('houses', 'Házak', 'A környező épületek. Az ütközésük megmarad.'), toggle('trees', 'Fák és növények', 'Fák, sövények, virágok.'), toggle('birds', 'Madarak', 'A tér fölött köröző madarak.'),
   ]
   return [

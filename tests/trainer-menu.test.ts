@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TrainerApi, TrainerState } from '../src/sim/trainer-types'
 import { TITLES, cycle, rows, scroll, step, type PageId } from '../src/ui/trainer-menu'
 const make = () => {
-  const state: TrainerState = { fly: false, flySpeed: 15, clip: false, breath: false, speed: 1, jump: 1, gravity: 1, time: 1, view: 'first', fov: 0, body: true, hud: true, sky: 'day', fog: 1, houses: true, trees: true, birds: true, shadows: true, solids: false, detail: false, stats: false }
+  const state: TrainerState = { fly: false, flySpeed: 15, clip: false, breath: false, speed: 1, jump: 1, gravity: 1, time: 1, view: 'first', fov: 0, body: true, hud: true, sky: 'day', fog: 1, wet: 1, houses: true, trees: true, birds: true, shadows: true, solids: false, detail: false, stats: false }
   const t = { state, set: (k: keyof TrainerState, v: never) => { (state as any)[k] = v }, places: [{ id: 'start', name: 'Rajt' }], saved: false, touring: false, toTarget: () => false, loadPosition: () => false, savePosition() {}, forgetAll: vi.fn() } as unknown as TrainerApi; return { t, state }
 }
 describe('trainer menu', () => {

@@ -31,6 +31,7 @@ export function Options({ settings: s, onChange }: { settings: Settings; onChang
         {tab === 'picture' && <>
           <fieldset><legend>Képminőség</legend>{Q.map(([k, t]) => <label key={k}><input type="radio" name="q" checked={s.quality === k} onChange={() => onChange({ ...s, quality: k })} /><span>{t}</span></label>)}</fieldset>
           <Slide label="Kameramozgás" out={s.headBob ? `${Math.round(s.headBob * 100)}%` : 'nincs'} value={s.headBob} min={0} max={1} step={0.05} onChange={(v) => onChange({ ...s, headBob: v })} />
+          <Slide label="Mozgási elmosás" out={s.quality === 'low' ? 'csak közepestől' : s.blur ? `${Math.round(s.blur * 100)}%` : 'nincs'} value={s.blur} min={0} max={1} step={0.05} onChange={(v) => onChange({ ...s, blur: v })} />
           <label className="check"><input type="checkbox" checked={full} onChange={() => void fullscreen().catch(() => undefined)} /><span>Teljes képernyő</span></label>
         </>}
         {tab === 'sound' && <Slide label="Hangerő" out={`${Math.round(s.volume * 100)}%`} value={s.volume} min={0} max={1} step={0.05} onChange={(v) => onChange({ ...s, volume: v })} />}
