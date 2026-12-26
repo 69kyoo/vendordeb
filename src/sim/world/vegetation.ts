@@ -1,9 +1,12 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MIRROR_LAYER } from '../mirror'
+import { Impostors, type Model } from './impostor'
 import { Tree } from '@dgreenheck/ez-tree'
 import { ccw, inPolygon, rng } from '../geo'
 import { shared } from '../materials'
 import type { GroundMask } from '../mask'
+import { Horizon, NONE } from '../occlusion'
 import type { CityData, P2, Quality } from '../types'
 
 const WIND = `
@@ -45,7 +48,7 @@ function shapeCrown(leaves: THREE.BufferGeometry, branches: THREE.BufferGeometry
   for (const g of [leaves, branches]) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = lift(q.getY(i)), t = y / h, f = t < 0.12 ? 1 + (at(0.12) - 1) * Math.max(0, t / 0.12) ** 2 : at(t); q.setXYZ(i, q.getX(i) * f, y, q.getZ(i) * f) } q.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere() }
 }
 interface Lod { branch: THREE.InstancedMesh; leaves: THREE.InstancedMesh }
-interface Item { m: THREE.Matrix4; x: number; z: number; h: number; c: THREE.Color }
+interface Item { /** Place in the horizon. */ spot: number; /** Far enough to be a picture; the solid tree then only casts its shadow. */ flat: boolean; m: THREE.Matrix4; x: number; z: number; h: number; c: THREE.Color }
 /** `sets`: the trees that each level of detail shows from here. */
 interface Species { lods: Lod[]; height: number; items: Item[]; sets: Item[][] }
 
@@ -53,11 +56,11 @@ export class Vegetation {
   readonly group = new THREE.Group(); readonly trunks: { x: number; y: number; r: number }[] = []
   private species: Species[] = []; private last = new THREE.Vector3(1e9, 0, 0); private grass?: THREE.InstancedMesh; private grassLast = new THREE.Vector2(1e9, 0)
   private leafMap!: THREE.Texture; private near: number; private mid: number
-  constructor(private c: CityData, private mask: GroundMask, q: Quality) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 130 }
+  constructor(private c: CityData, private mask: GroundMask, q: Quality, private horizon = new Horizon(NONE)) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 130 }
 
   /** Without the temporal picture the browser's own edge smoothing takes care of the leaves. */
-  quality(q: Quality) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 110; this.last.set(1e9, 0, 0); for (const m of this.cards) if (m.alphaToCoverage !== (q === 'low')) { m.alphaToCoverage = q === 'low'; m.needsUpdate = true } }
-  private cards: THREE.Material[] = [];
+  quality(q: Quality) { this.near = q === 'high' ? 42 : q === 'medium' ? 26 : 12; this.mid = q === 'low' ? 60 : 110; this.card = q === 'high' ? 85 : q === 'medium' ? 65 : 45; this.last.set(1e9, 0, 0); for (const m of this.cards) if (m.alphaToCoverage !== (q === 'low')) { m.alphaToCoverage = q === 'low'; m.needsUpdate = true } }
+  private cards: THREE.Material[] = []; private hedge: { mesh: THREE.Mesh; spot: number }[] = []; private models: Model[] = []; private flat?: Impostors; /** From here on trees are pictures. */ private card = 85;
   /** Generates one species at a time so the loading screen can keep updating. */
   *generate(q: Quality): Generator<void> {
     const defs = [
@@ -80,20 +83,26 @@ export class Vegetation {
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.y -= cy; v.normalize(); w.fromBufferAttribute(n, i); v.multiplyScalar(0.75).addScaledVector(w, 0.35).normalize(); n.setXYZ(i, v.x, v.y, v.z) }
         // little light reaches the middle and the underside of a crown
         const deep = new Float32Array(p.count * 3), R = Math.max(bb.max.x, bb.max.z, 0.01); for (let i = 0; i < p.count; i++) { const y = (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1), q = Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / (R * 0.75)), v = 0.62 + 0.38 * Math.min(1, Math.max(q * q, y ** 3) * (0.72 + 0.4 * y)); deep.fill(v, i * 3, i * 3 + 3) } lm.geometry.setAttribute('color', new THREE.BufferAttribute(deep, 3))
-        const leaf = leafMaterial(src.map!, d.tint, '.012*position.y'); leaf.vertexColors = true; this.cards.push(leaf); const bark = new THREE.MeshStandardMaterial({ map: bs.map, normalMap: bs.normalMap, color: '#b3a899', roughness: 0.95 })
+        const leaf = leafMaterial(src.map!, d.tint, '.012*position.y'); leaf.vertexColors = true; this.cards.push(leaf); if (l === 0) this.models.push({ leaves: lm.geometry, bark: bm.geometry, leafMap: src.map!, barkMap: bs.map!, tint: d.tint, barkTint: '#b3a899' }); const bark = new THREE.MeshStandardMaterial({ map: bs.map, normalMap: bs.normalMap, color: '#b3a899', roughness: 0.95 })
         const cap = Math.max(1, trees.length), branch = new THREE.InstancedMesh(bm.geometry, bark, cap), leaves = new THREE.InstancedMesh(lm.geometry, leaf, cap)
         for (const m of [branch, leaves]) { m.frustumCulled = false; m.layers.enable(MIRROR_LAYER); m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m); const seen = { n: 0 }; m.userData.seen = seen; m.onBeforeShadow = () => { m.count = m.userData.all }; m.onAfterShadow = () => { m.count = seen.n } }
         leaves.receiveShadow = l < 2; sp.lods.push({ branch, leaves }); yield
       }
       for (const [x, y, , h] of trees) {
         const r = rng(Math.round(x * 91 + y * 57)), s = (h / sp.height), wd = s * d.crown * (0.92 + r() * 0.2)
-        sp.items.push({ x, z: -y, h, m: new THREE.Matrix4().compose(new THREE.Vector3(x, -0.03, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28), new THREE.Vector3(wd, s, wd)), c: new THREE.Color().setHSL(0.21 + r() * 0.05, 0.25 + r() * 0.2, 0.74 + r() * 0.16) })
+        sp.items.push({ x, z: -y, h, flat: false, spot: this.horizon.add(x - h * 0.45, y - h * 0.45, x + h * 0.45, y + h * 0.45, h * 1.05), m: new THREE.Matrix4().compose(new THREE.Vector3(x, -0.03, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28), new THREE.Vector3(wd, s, wd)), c: new THREE.Color().setHSL(0.21 + r() * 0.05, 0.25 + r() * 0.2, 0.74 + r() * 0.16) })
         this.trunks.push({ x, y, r: 0.28 })
       }
       this.species.push(sp)
     }
     this.hedges(); this.initGrass(q); yield
   }
+  /** Photographs the trees for the distance as soon as their textures are there. Without them the trees stay solid everywhere. */
+  async flatten(r: THREE.WebGLRenderer) {
+    const maps = this.models.flatMap((m) => [m.leafMap, m.barkMap]), until = performance.now() + 15000; while (maps.some((t) => !(t.image as HTMLImageElement | undefined)?.width)) { if (performance.now() > until) { console.warn('A fák képei nem töltődtek be.'); return } await new Promise((f) => setTimeout(f, 30)) }
+    this.flat = new Impostors(r, this.models, this.c.trees.length); this.cards.push(this.flat.material); this.group.add(this.flat.mesh); this.last.set(1e9, 0, 0)
+  }
+  dispose() { this.flat?.dispose() }
   /** Clipped hedges around the beds seen in the tower photograph, plus OSM hedges. */
   private hedges() {
     const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], r = rng(5), up = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Color()
@@ -102,10 +111,10 @@ export class Vegetation {
       const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
       for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(x + a.x * q[i][0] + b.x * q[i][1], y + a.y * q[i][0] + b.y * q[i][1], z + a.z * q[i][0] + b.z * q[i][1]); nor.push(nx * 0.7, ny * 0.7 + 0.35, nz * 0.7); uv.push((q[i][0] + 1) / 2, (q[i][1] + 1) / 2); col.push(k.r, k.g, k.b) }
     }
-    const boxes = new THREE.Group(), core = new THREE.MeshStandardMaterial({ color: '#2f4419', roughness: 1 })
+    const boxes: THREE.BufferGeometry[] = [], core = new THREE.MeshStandardMaterial({ color: '#2f4419', roughness: 1 })
     const run = (p: P2, q: P2, w: number, h: number) => {
       const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.3) return
-      const dx = (q[0] - p[0]) / L, dy = (q[1] - p[1]) / L, m = new THREE.Mesh(new THREE.BoxGeometry(L + w * 0.7, h - 0.1, w - 0.16), core); m.position.set((p[0] + q[0]) / 2, (h - 0.1) / 2, -(p[1] + q[1]) / 2); m.rotation.y = Math.atan2(dy, dx); m.castShadow = m.receiveShadow = true; boxes.add(m)
+      const dx = (q[0] - p[0]) / L, dy = (q[1] - p[1]) / L, m = new THREE.BoxGeometry(L + w * 0.7, h - 0.1, w - 0.16); boxes.push(m.rotateY(Math.atan2(dy, dx)).translate((p[0] + q[0]) / 2, (h - 0.1) / 2, -(p[1] + q[1]) / 2))
       const n = Math.round(L * (2 * h + w) * 105)
       for (let i = 0; i < n; i++) { const t = (r() * (L + w) - w / 2), s = r() * (2 * h + w); let o: number, y: number, nn: number, ny = 0; if (s < h) { o = -w / 2; y = s; nn = -1 } else if (s < 2 * h) { o = w / 2; y = s - h; nn = 1 } else { o = (r() - 0.5) * w; y = h; nn = 0; ny = 1 }
         c.setHSL(0.24 + r() * 0.05, 0.42, (0.4 + r() * 0.2) * (0.55 + 0.45 * (y / h))); card(p[0] + dx * t - dy * o, y, -(p[1] + dy * t + dx * o), -dy * nn, ny, -dx * nn, 0.1 + r() * 0.05, c) }
@@ -140,10 +149,10 @@ export class Vegetation {
     for (const h of this.c.hedges) for (let i = 0; i + 1 < h.length; i++) run(h[i], h[i + 1], 0.7, 1.1)
     // a mesh per 40 m, so that hedges behind the viewer cost nothing
     const cells = new Map<string, number[]>(); for (let i = 0; i < pos.length / 3; i += 6) { const k = `${Math.floor(pos[i * 3] / 40)},${Math.floor(pos[i * 3 + 2] / 40)}`; let l = cells.get(k); if (!l) cells.set(k, (l = [])); l.push(i) }
-    const m = leafMaterial(this.leafMap, '#ffffff', '.004'); m.vertexColors = true; m.alphaTest = 0.35; this.cards.push(m); this.group.add(boxes)
+    const m = leafMaterial(this.leafMap, '#ffffff', '.004'); m.vertexColors = true; m.alphaTest = 0.35; this.cards.push(m); const inner = new THREE.Mesh(mergeGeometries(boxes)!, core); inner.castShadow = inner.receiveShadow = true; this.group.add(inner)
     for (const l of cells.values()) {
       const g = new THREE.BufferGeometry(); for (const [name, src, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]] as [string, number[], number][]) { const a = new Float32Array(l.length * 6 * size); l.forEach((i, k) => { for (let j = 0; j < 6 * size; j++) a[k * 6 * size + j] = src[i * size + j] }); g.setAttribute(name, new THREE.BufferAttribute(a, size)) }
-      const o = new THREE.Mesh(g, m); o.receiveShadow = true; this.group.add(o)
+      const o = new THREE.Mesh(g, m), { min, max } = (g.computeBoundingBox(), g.boundingBox!); o.receiveShadow = true; this.group.add(o); this.hedge.push({ mesh: o, spot: this.horizon.add(min.x, -max.z, max.x, -min.z, max.y) })
     }
   }
   /** Grass blades exist only around the player and are re-scattered while walking. */
@@ -170,20 +179,23 @@ export class Vegetation {
     this.last.copy(p)
     for (const s of this.species) {
       s.sets = [[], [], [], []]
-      for (const t of s.items) { const d = Math.hypot(t.x - p.x, t.z - p.z); s.sets[d < this.near ? 0 : d < this.mid ? 1 : d < this.mid * 1.5 ? 2 : 3].push(t) }
+      for (const t of s.items) { const d = Math.hypot(t.x - p.x, t.z - p.z); t.flat = !!this.flat && d > Math.max(this.card, (p.y - t.h) * 2.4); /* a picture taken from the side is no use from above */ s.sets[d < this.near ? 0 : d < this.mid ? 1 : d < this.mid * 1.5 ? 2 : 3].push(t) }
     }
     this.fresh = true; return true
   }
   private frustum = new THREE.Frustum(); private beside = new THREE.Frustum(); private view = new THREE.Matrix4(); private seenFrom = new THREE.Matrix4(); private ball = new THREE.Sphere(); private fresh = true
+  /** What hides the trees has changed. */ refresh() { this.fresh = true }
   /** Puts the trees in view first in every buffer. The camera draws only those, the shadow draws all. */
   cull(c: THREE.Camera, other?: THREE.Camera) {
     c.updateMatrixWorld(); this.view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (!this.fresh && this.view.equals(this.seenFrom)) return
     this.fresh = false; this.seenFrom.copy(this.view); this.frustum.setFromProjectionMatrix(this.view); if (other) this.beside.setFromProjectionMatrix(this.view.multiplyMatrices(other.projectionMatrix, other.matrixWorldInverse))
-    for (const s of this.species) s.lods.forEach((L, l) => {
+    const H = this.horizon; for (const g of this.hedge) g.mesh.visible = !H.hid[g.spot]
+    this.flat?.begin()
+    this.species.forEach((s, kind) => s.lods.forEach((L, l) => {
       const all = s.sets[l] ?? []; let a = 0, b = all.length
-      for (const t of all) { this.ball.center.set(t.x, t.h / 2, t.z); this.ball.radius = t.h * 0.75; const k = this.frustum.intersectsSphere(this.ball) || (other && this.beside.intersectsSphere(this.ball)) ? a++ : --b; L.branch.setMatrixAt(k, t.m); L.leaves.setMatrixAt(k, t.m); L.leaves.setColorAt(k, t.c) }
+      for (const t of all) { this.ball.center.set(t.x, t.h / 2, t.z); this.ball.radius = t.h * 0.75; const seen = (!H.hid[t.spot] && this.frustum.intersectsSphere(this.ball)) || (other && !H.hidLow[t.spot] && this.beside.intersectsSphere(this.ball)), k = seen && !t.flat ? a++ : --b; if (seen && t.flat) this.flat!.add(kind, t.m, t.c); L.branch.setMatrixAt(k, t.m); L.leaves.setMatrixAt(k, t.m); L.leaves.setColorAt(k, t.c) }
       for (const m of [L.branch, L.leaves]) { m.count = m.userData.seen.n = a; m.userData.all = all.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
-    })
+    })); this.flat?.end()
   }
 }
 const vh = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }

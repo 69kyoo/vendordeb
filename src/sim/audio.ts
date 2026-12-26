@@ -122,6 +122,16 @@ export class Ambience {
     const M = this.motor, hz = 46 + 175 * revs; for (const o of M.osc) { const k = (o as OscillatorNode & { k?: number }).k; if (k) o.frequency.setTargetAtTime(hz * k, t, 0.03) } M.f.frequency.setTargetAtTime(240 + 1500 * revs * (0.4 + 0.6 * gas) + (boost ? 700 : 0), t, 0.06); M.g.gain.setTargetAtTime(on ? 0.05 + 0.07 * revs + 0.05 * gas : 0, t, on ? 0.08 : 0.25)
     M.air.frequency.setTargetAtTime(300 + speed * 40, t, 0.2); M.hiss.gain.setTargetAtTime(on ? Math.min(0.13, speed * 0.0042) : 0, t, 0.2); M.screech.gain.setTargetAtTime(on ? slip * 0.32 : 0, t, 0.05); M.jet.gain.setTargetAtTime(on && boost ? 0.24 : 0, t, 0.08)
   }
+  private shower?: { n: AudioBufferSourceNode; hiss: GainNode; patter: GainNode }
+  /** Rain made from noise: a wide hiss from everywhere and a deeper patter close by. 0 to 1. */
+  rain(k: number) {
+    const c = this.ctx; if (!c || !this.duck || c.state !== 'running' || (!this.shower && k <= 0)) return
+    if (!this.shower) {
+      const b = c.createBuffer(2, c.sampleRate * 5, c.sampleRate); for (let q = 0; q < 2; q++) { const d = b.getChannelData(q); let drop = 0; for (let i = 0; i < d.length; i++) { if (Math.random() < 0.0016) drop = rand(0.4, 1.6); drop *= 0.9962; d[i] = (Math.random() * 2 - 1) * (0.42 + drop) } }
+      const n = c.createBufferSource(); n.buffer = b; n.loop = true; const band = (type: BiquadFilterType, hz: number, q: number) => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; n.connect(f).connect(g).connect(this.duck!); return g }; this.shower = { n, hiss: band('highpass', 2600, 0.4), patter: band('bandpass', 780, 0.5) }; n.start()
+    }
+    const t = c.currentTime; this.shower.hiss.gain.setTargetAtTime(k * 0.085, t, 0.6); this.shower.patter.gain.setTargetAtTime(k * k * 0.13, t, 0.6)
+  }
   /** Metal against something solid. */
   crash(v: number) {
     const c = this.ctx; if (!c || !this.duck || c.state !== 'running') return; const t = c.currentTime, k = clamp(v / 14, 0.12, 1), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 13)
@@ -133,7 +143,7 @@ export class Ambience {
   hidden(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()) }
   get debug() { return { ctx: this.ctx, out: this.out, beds: Object.fromEntries([...Object.entries(this.beds), ...this.roads.map((r, i) => [`road${i}`, r.bed] as const), ...(this.water ? [['water', this.water.bed] as const] : [])]), sprites: Object.keys(this.sprites) } }
   dispose() {
-    const c = this.ctx; this.ctx = undefined; if (!c) return; this.motor?.osc.forEach((o) => o.stop()); this.motor = undefined; const all = [...Object.values(this.beds), ...this.roads.map((r) => r.bed), ...(this.water ? [this.water.bed] : [])]; this.out?.gain.setTargetAtTime(0, c.currentTime, 0.12); this.city = undefined
+    const c = this.ctx; this.ctx = undefined; if (!c) return; this.motor?.osc.forEach((o) => o.stop()); this.motor = undefined; this.shower?.n.stop(); this.shower = undefined; const all = [...Object.values(this.beds), ...this.roads.map((r) => r.bed), ...(this.water ? [this.water.bed] : [])]; this.out?.gain.setTargetAtTime(0, c.currentTime, 0.12); this.city = undefined
     setTimeout(() => { all.forEach((b) => b.dispose()); void c.close() }, 600)
   }
 }

@@ -56,22 +56,26 @@ F4 opens a menu for testing. Arrow keys or numpad 8, 2, 4, 6 move in it, Enter s
 - Player: flight (look where you want to go, Space up, C down, Shift three times faster), walking through walls, endless stamina, running speed, jump, gravity
 - Camera: inside, outside, distant, front and bird's-eye view, field of view, body and HUD on or off
 - Teleport: all twelve places, four high viewpoints, the current target, one saved position
-- World: golden hour (the default), afternoon, morning, sunset and night, haze, wet ground, speed of time, houses, trees and birds on or off
+- World: golden hour (the default), afternoon, morning, sunset and night, rain, haze, wet ground, speed of time, houses, trees and birds on or off
 - Testing: automatic tour, collision outlines, shadows, full detail, live data, picture without HUD, mark or clear discoveries
 
-A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour. Night is the blue hour: the Nagytemplom is floodlit in amber and its lower windows are lit, both worked out in the shader (`src/sim/materials.ts`) after a photograph. Street lamps glow but do not light the ground.
+A timed run helped by the trainer never counts as a record. All times of day use the same photographed sky with other light and colour. At night the Nagytemplom is floodlit in amber, worked out in the shader (`src/sim/materials.ts`) after a photograph. The 262 street lamps light the ground, walls and trees through one light map seen from above (`src/sim/lamplight.ts`), which stops at house walls, and about every third window is lit. The main menu keeps its blue hour.
 
 ### Picture
 
-The default light is one warm sun 14 degrees above the horizon. Rain has not dried yet: one noise mask sets the roughness of the ground, about 0.85 where dry, 0.2 where wet and near 0 in puddles. Order of a frame: the city mirrored below the ground, the city with ambient occlusion, height fog with light rays, the temporal resolve, motion blur by the speed of each object, bloom of what is brighter than white, and the ACES curve last.
+The default light is one warm sun 14 degrees above the horizon. Rain has not dried yet: one noise mask sets the roughness of the ground, about 0.85 where dry, 0.2 where wet and near 0 in puddles. Order of a frame: the city mirrored below the ground, the city with ambient occlusion, height fog with light rays, the temporal resolve, motion blur by the speed of each object, bloom of what is brighter than white, and the ACES curve with the colours of the hour last. Falling rain is drawn over the finished picture.
+
+Rain wets all open ground, puts rings on standing water and brings its own sound. Exhaust, tyre smoke, spray, steam from drains and splashes share one store of 900 particles (`src/sim/puffs.ts`), so nothing is created while playing. Lamps and headlights show as cones of light, more clearly in rain and haze.
+
+What a house hides is not drawn: `src/sim/occlusion.ts` sweeps the horizon from the viewer in every frame, using the solid walls in `public/data/occluders.bin`. The town is drawn in one batch per material, and trees further than 85 m (65 m on medium, 45 m on low) are flat pictures photographed while loading.
 
 | Quality | Reflection | Fog with rays, motion blur, bloom, ambient occlusion |
 | --- | --- | --- |
 | High | 42% of the picture's size | yes |
 | Medium | 30% | yes, fewer steps |
-| Low | none, and less standing water | none |
+| Low | none, and less standing water | none, and no cones of light; rain and smoke are thinner |
 
-Motion blur has its own slider under Beállítások and is off with reduced motion. Time per frame while driving on Hatvan utca at 1600 × 900 (one measurement, other programs running): high 12.5 ms, medium 11.5 ms, low 6.8 ms. On high the reflection takes about 2.7 ms of that and the other new effects less than 1 ms together.
+Motion blur has its own slider under Beállítások and is off with reduced motion. Time per frame while driving on Hatvan utca at 1600 × 900 (one measurement, other programs running): high 12.5 ms, medium 11.5 ms, low 6.8 ms. That was before occlusion and batching; the times on foot since then are in [the design notes](docs/superpowers/specs/2026-12-26-culling-weather-night-design.md).
 
 ## Keys
 
@@ -85,7 +89,9 @@ None required. An optional Cesium ion 3D Tiles layer is configured through `.env
 | `src/sim/game.ts`, `gates.ts` | landmarks, timed routes, medals, saved progress (in the browser's local storage), light gates |
 | `src/sim/Simulator.ts` | renderer, loading steps, quality levels, main loop |
 | `src/sim/temporal.ts`, `sunshadow.ts` | draws fewer pixels and rebuilds the full picture from the last frames, holds 60 frames per second, tone curve; the city's shadow, renewed piece by piece |
-| `src/sim/mirror.ts`, `post.ts` | reflection on wet ground; fog, motion blur and bloom |
+| `src/sim/mirror.ts`, `post.ts` | reflection on wet ground, drawn every second frame unless the view turns quickly; fog, motion blur and bloom |
+| `src/sim/occlusion.ts`, `src/sim/world/impostor.ts` | leaves out what houses hide; pictures of distant trees |
+| `src/sim/rain.ts`, `air.ts`, `puffs.ts`, `lamplight.ts` | falling rain; smoke, steam, splashes and cones of light; their particles; light of the street lamps |
 | `src/sim/player.ts`, `collision.ts` | movement and collision |
 | `src/sim/car.ts`, `src/sim/world/car.ts` | how the car drives; its model, flames and cameras |
 | `src/sim/body.ts`, `shadow.ts` | the visible body, its gait and shadow |

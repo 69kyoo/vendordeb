@@ -25,12 +25,19 @@ export class Mirror {
   }
   /** `h`: height of the ground the viewer or the car stands on. It glides over kerbs. */
   aim(c: THREE.PerspectiveCamera, h: number, dt: number) {
-    this.h = Number.isNaN(this.h) || Math.abs(h - this.h) > 1 ? h : this.h + (h - this.h) * (1 - Math.exp(-9 * dt)); c.updateMatrixWorld(); below(c, this.h, this.camera); shared.mirrorM.value.copy(this.half).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse); clipBelow(this.camera, this.h - 0.02)
+    this.h = Number.isNaN(this.h) || Math.abs(h - this.h) > 1 ? h : this.h + (h - this.h) * (1 - Math.exp(-9 * dt)); c.updateMatrixWorld(); below(c, this.h, this.camera); shared.mirrorM.value.copy(this.half).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse); clipBelow(this.camera, Math.max(this.h, 0) + 0.035) /* above the paving, whose slabs would cover the picture from below */
   }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene) {
     const was = r.getRenderTarget(), need = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; shared.mirrorT.value = this.none; const k = shared.mirrorK.value; shared.mirrorK.value = 0
     r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); r.setRenderTarget(was); r.shadowMap.needsUpdate = need; shared.mirrorT.value = this.rt.texture; shared.mirrorK.value = k
   }
-  off() { shared.mirrorK.value = 0 }
+  private skipped = true; private at = new THREE.Vector3(1e9, 0, 0); private way = new THREE.Vector3(); private now = new THREE.Vector3()
+  /** Whether the reflection has to be drawn again. Every second picture is enough, because the ground looks it up by place; quick turns and drives need them all. */
+  due(c: THREE.PerspectiveCamera) {
+    c.getWorldDirection(this.now); if (!this.skipped && this.at.distanceToSquared(c.position) < 0.16 && this.now.dot(this.way) > 0.99985) { this.skipped = true; return false }
+    this.skipped = false; this.at.copy(c.position); this.way.copy(this.now); return true
+  }
+  get level() { return this.h }
+  off() { shared.mirrorK.value = 0; this.skipped = true }
   dispose() { this.off(); shared.mirrorT.value = this.none; this.rt.dispose() }
 }

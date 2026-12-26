@@ -10,13 +10,13 @@ export const TILES = 4
  */
 export class SunShadow {
   private spare = new THREE.DirectionalLight(); private job = -1; private part = new THREE.Frustum(); private view = new THREE.Matrix4(); private crop = new THREE.Matrix4()
-  constructor(private sun: THREE.DirectionalLight, renderer: THREE.WebGLRenderer, scene: THREE.Scene, private plain: (on: boolean) => void) {
+  constructor(private sun: THREE.DirectionalLight, renderer: THREE.WebGLRenderer, scene: THREE.Scene, /** Called before the city is drawn into a shadow, with the piece it covers. */ private cast: (part?: THREE.Frustum) => void) {
     const s = this.spare.shadow, map = renderer.shadowMap as unknown as { render(l: THREE.Light[], s: THREE.Object3D, c: THREE.Camera): void }, draw = map.render.bind(map); s.autoUpdate = false
     s.getFrustum = () => this.part
     map.render = (l, o, c) => {
       if (o !== scene || !renderer.shadowMap.needsUpdate) return draw(l, o, c)
-      if (this.job < 0 || !this.sun.shadow.map) { const all = this.sun.shadow.needsUpdate; if (all) this.plain(true); draw(l, o, c); if (all) this.plain(false); return }
-      this.piece(); s.needsUpdate = true; this.plain(true); draw([...l, this.spare], o, c); this.plain(false); if (++this.job >= TILES * TILES) this.swap()
+      if (this.job < 0 || !this.sun.shadow.map) { if (this.sun.shadow.needsUpdate) this.cast(); draw(l, o, c); return }
+      this.piece(); s.needsUpdate = true; this.cast(this.part); draw([...l, this.spare], o, c); if (++this.job >= TILES * TILES) this.swap()
     }
   }
   /** Draws everything again with the next frame. */

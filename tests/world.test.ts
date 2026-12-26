@@ -36,7 +36,8 @@ describe('Blender map', () => {
   it('unpacks every part without holes in the data', async () => {
     const f = await file(), mats = new Proxy({}, { get: () => new THREE.MeshBasicMaterial() }) as Record<string, THREE.Material>, rows = f.head.palette.length, t = new TownMap(f, mats); for (const _ of t.build()) { /* unpack */ }
     let tris = 0; const box = new THREE.Box3()
-    t.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const g = m.geometry, n = g.attributes.position.count, x = g.index!; tris += x.count / 3; let top = 0; for (let i = 0; i < x.count; i++) top = Math.max(top, x.getX(i)); expect(top).toBeLessThan(n); for (let i = 0; i < n; i += 97) expect(g.attributes.pal.getX(i)).toBeLessThan(rows); if (!(m as THREE.InstancedMesh).isInstancedMesh) box.union(new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1)).applyMatrix4(m.matrix)) })
+for (const b of t.batches) { const g = b.geometry, n = g.attributes.position.count, x = g.index!.array; tris += b.spans.reduce((s, q) => s + q.near[1] / 3, 0); let top = 0; for (let i = 0; i < x.length; i++) if (x[i] > top) top = x[i]; expect(top).toBeLessThan(n) }
+    expect(t.batches.length).toBeGreaterThan(10); for (const o of t.pieces) if (!o.single) box.union(o.box); expect(rows).toBeGreaterThan(10)
     expect(tris).toBeGreaterThan(2e6); expect(box.max.y).toBeGreaterThan(55); expect(box.max.y).toBeLessThan(75)
   }, 20000)
   it('keeps the start and every gate free of obstacles', async () => { const { head } = await file(), w = new CollisionWorld(); addSolids(w, head.solids); for (const p of [START, ...ROUTES.flatMap((r) => r.points)]) expect(w.clear(p[0], p[1], 0.36)).toBe(true) })

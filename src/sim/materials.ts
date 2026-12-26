@@ -3,8 +3,8 @@ import { BOUNDS } from './bounds'
 import { rng } from './geo'
 import type { CityData, P2 } from './types'
 import { paletteTexture } from './world/map'
-export const shared = { /** Headlights: from the map into the car's own frame (x ahead, y up), and their strength. A light of its own would make every material dearer. */ beamM: { value: new THREE.Matrix4() }, beam: { value: 0 }, time: { value: 0 }, /** Share of the picture that is drawn: textures and joints are kept as sharp as the finished picture. */ fine: { value: 1 }, /** Baked soft shade of the ground and the wear of the carriageways, both seen from above. */ shadeT: { value: null as THREE.Texture | null }, wearT: { value: null as THREE.Texture | null }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 }, /** Floodlights of the Nagytemplom. */ flood: { value: 0 },
-  /** How much rain still lies on the ground, 0 to 1. */ wet: { value: 1 }, /** The city upside down as the wet ground shows it, the way into that picture, and whether there is one. */ mirrorT: { value: null as THREE.Texture | null }, mirrorM: { value: new THREE.Matrix4() }, mirrorK: { value: 0 } }
+export const shared = { /** Headlights: from the map into the car's own frame (x ahead, y up), and their strength. A light of its own would make every material dearer. */ beamM: { value: new THREE.Matrix4() }, beam: { value: 0 }, time: { value: 0 }, /** Share of the picture that is drawn: textures and joints are kept as sharp as the finished picture. */ fine: { value: 1 }, /** Baked soft shade of the ground and the wear of the carriageways, both seen from above. */ shadeT: { value: null as THREE.Texture | null }, wearT: { value: null as THREE.Texture | null }, /** Light of the lamp globes, above zero after dark. */ glow: { value: 0 }, /** Floodlights of the Nagytemplom. */ flood: { value: 0 }, /** Street lamps and lit rooms in the real night, and the map of where the lamps' light falls. */ lamps: { value: 0 }, lampT: { value: null as THREE.Texture | null },
+  /** How hard it is raining, 0 to 1. */ rain: { value: 0 }, /** How much rain still lies on the ground, 0 to 1. */ wet: { value: 1 }, /** The city upside down as the wet ground shows it, the way into that picture, and whether there is one. */ mirrorT: { value: null as THREE.Texture | null }, mirrorM: { value: new THREE.Matrix4() }, mirrorK: { value: 0 } }
 /** Tilts the normal along the slope of a height in metres, so that cracks catch the light without any geometry. */
 const CARVE = /* glsl */ `vec3 vdCarve(vec3 n,float h){vec3 a=dFdx(vdW),b=dFdy(vdW),u=cross(b,n),v=cross(n,a);float d=dot(a,u);return normalize(abs(d)*n-sign(d)*(dFdx(h)*u+dFdy(h)*v)+n*1e-9);}`
 const NOISE = /* glsl */ `
@@ -14,15 +14,15 @@ float vdFbm(vec2 p){return vdNoise(p)*.55+vdNoise(p*2.7+3.1)*.3+vdNoise(p*7.3+9.
 /** Texture coordinates from the world position: along the wall and up, or along and down a roof slope. No unwrapping has to be downloaded. */
 const PLACE = /* glsl */ `
 vec4 vdP=vec4(transformed,1.);vec3 vdM=normal;
-#ifdef USE_INSTANCING
-vdP=instanceMatrix*vdP;vdM=normalize(mat3(instanceMatrix)*normal);
+#ifdef USE_BATCHING
+vdP=batchingMatrix*vdP;vdM=normalize(mat3(normalize(batchingMatrix[0].xyz),normalize(batchingMatrix[1].xyz),normalize(batchingMatrix[2].xyz))*normal);
 #endif
 vdW=(modelMatrix*vdP).xyz;vdN=vdM;`
 /** Chunks are stretched to their bounding box, so the normal is stretched the same way before three.js undoes it. */
 const NORMAL = /* glsl */ `
 vec3 objectNormal=normal;
-#ifndef USE_INSTANCING
-objectNormal*=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
+#ifdef USE_BATCHING
+objectNormal*=vec3(length(batchingMatrix[0].xyz),length(batchingMatrix[1].xyz),length(batchingMatrix[2].xyz));
 #endif`
 const BOX = /* glsl */ `vec2 vdBox(vec3 p,vec3 n){n=normalize(n);if(abs(n.y)>.995)return vec2(p.x,-p.z);vec3 t=normalize(vec3(n.z,0.,-n.x));return vec2(dot(p,t),dot(p,cross(n,t)));}`
 /** Baked shade dims only the light of the sky, never the sun; light bouncing about in corners turns a little warm. */
@@ -30,13 +30,31 @@ const SHADE = /* glsl */ `
 {float s=vdSh();vec3 k=mix(vec3(.2,.17,.14),vec3(1.),pow(vec3(s),vec3(.82,.9,1.)));reflectedLight.indirectDiffuse*=k;reflectedLight.indirectSpecular*=mix(.22,1.,s);}`
 /**
  * Rain that has not dried yet. One mask drives everything: dry ground keeps a roughness of about 0.85, wet ground comes down to 0.2 and
- * puddles to almost nothing. Water gathers in hollows, along kerbs and in the wheel tracks, and never under a roof.
+ * puddles to almost nothing. While it rains no open ground stays dry. Water gathers in hollows, along kerbs and in the wheel tracks, and never under a roof.
  */
 const WET = /* glsl */ `
 void vdSoak(inout vec3 col,float low){if(wet<=0.||vdN.y<.9||vdW.y>.3)return;
-float b=vdFbm(vdW.xz*.05+11.)*.72+vdFbm(vdW.xz*.42+4.)*.28+low+(wet-1.)*.45,open=smoothstep(.3,.6,vdSh());
-vdWetA=smoothstep(.39,.54,b)*open;vdPud=smoothstep(.58,.608,b)*open;col*=mix(vec3(1.),vec3(.5,.49,.5),vdWetA)*mix(1.,.8,vdPud);}
-float vdDamp(float r){return mix(mix(r,.2,vdWetA),.02,vdPud);}`
+float b=vdFbm(vdW.xz*.05+11.)*.72+vdFbm(vdW.xz*.42+4.)*.28+low+(wet-1.)*.45+rain*.075,open=smoothstep(.3,.6,vdSh());
+vdWetA=max(smoothstep(.39,.54,b),min(1.,rain*2.5))*open;vdPud=smoothstep(.58,.608,b)*open;col*=mix(vec3(1.),vec3(.5,.49,.5),vdWetA)*mix(1.,.8,vdPud);}
+float vdDamp(float r){return mix(mix(r,mix(.2,.11,rain),vdWetA),.02,vdPud);}`
+/** Rings that falling drops draw on standing water, as a slope. */
+const RINGS = /* glsl */ `
+vec2 vdRings(vec2 p){vec2 s=vec2(0.);for(int i=0;i<3;i++){float o=float(i);vec2 q=p*(1.9+o*.9)+o*5.3,c=floor(q),f=fract(q);float h=vdHash(c+o*17.),a=vdT*(1.1+.4*h)+h*9.,t=fract(a),k=vdHash(c+floor(a)*1.37+o);if(k>.25+.75*rain)continue;
+vec2 d=f-vec2(.32+.36*fract(k*17.),.32+.36*fract(k*71.));float l=length(d),w=(l-t*.3)/.05;if(abs(w)<1.)s+=d/max(l,1e-3)*sin(w*3.1416)*(1.-t)*(1.-t);}return s;}`
+/** Street lamps: strength and direction come from a map seen from above, so any number of them costs one look-up. */
+const LAMPS = /* glsl */ `
+if(lamps>0.){vec3 n=inverseTransformDirection(normal,viewMatrix);vec4 L=texture2D(lampT,vdAt(vdW.xz+VDOUT));float e=L.r*L.r*4.;if(e>.002){float H=L.a*12.;vec3 d=vec3((L.g*2.-1.)*20.,H-vdW.y,(L.b*2.-1.)*20.);float r=dot(d.xz,d.xz);
+ e*=min((r+H*H)/(r+d.y*d.y+1.),3.)*smoothstep(H+2.2,H-.6,vdW.y);reflectedLight.directDiffuse+=vec3(1.,.63,.31)*lamps*9.*e*(max(dot(n,normalize(d)),0.)*(1.-VDWRAP)+VDWRAP)*BRDF_Lambert(material.diffuseColor);}}`
+/** Street lamps for everything outside the town's own materials: trees, flowers, the car, the player's body. */
+export function lampLit(m: THREE.Material) {
+  const own = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey(); if (m.userData.lit || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return; m.userData.lit = true
+  m.onBeforeCompile = (s, r) => {
+    own(s, r); s.uniforms.lampT = shared.lampT; s.uniforms.lamps = shared.lamps
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vdW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvdW=transpose(mat3(viewMatrix))*mvPosition.xyz+cameraPosition;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;uniform sampler2D lampT;uniform float lamps;vec2 vdAt(vec2 p){return ${AT};}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LAMPS.replace('VDOUT', 'n.xz*.3').replaceAll('VDWRAP', '.35')}`)
+  }
+  m.customProgramCacheKey = () => `lit${key}`; m.needsUpdate = true
+}
 /** The mirror picture takes the place of the sky's reflection. Rough ground reads it blurred, more so up and down than sideways. */
 const MIRROR = /* glsl */ `
 if(vdWetA>.01&&mirrorK>0.){vec4 h=mirrorM*vec4(vdW,1.);vec2 u=h.xy/h.w;vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
@@ -47,12 +65,17 @@ const BEAM = /* glsl */ `
 if(beam>0.){vec3 q=(beamM*vec4(vdW,1.)).xyz,n=mat3(beamM)*inverseTransformDirection(normal,viewMatrix);if(q.x>2.1&&q.x<90.)for(int i=0;i<2;i++){vec3 d=q-vec3(1.95,.64,float(i)*1.3-.65);vec2 a=d.yz/d.x;float r=dot(d,d),e=22000./(r+60.)*pow(max(-dot(n,d)/sqrt(r),0.),.55);
  reflectedLight.directDiffuse+=vec3(1.,.93,.82)*beam*e/(1.+.12*e)*exp(-a.y*a.y*5.)*(smoothstep(.035,-.03,a.x)*.96+.04)*smoothstep(90.,45.,q.x)*BRDF_Lambert(mix(material.diffuseColor,vec3(.24),.3));}}`
 const AREA = `vec2((vdW.x-(${BOUNDS.x0.toFixed(1)}))/${(BOUNDS.x1 - BOUNDS.x0).toFixed(1)},(-vdW.z-(${BOUNDS.y0.toFixed(1)}))/${(BOUNDS.y1 - BOUNDS.y0).toFixed(1)})`
+const AT = AREA.replaceAll('vdW.x', 'p.x').replaceAll('vdW.z', 'p.y')
 function place(s: THREE.WebGLProgramParametersWithUniforms, extra = '', body = '') {
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;attribute float shade;varying float vdS;${BOX}${extra}`).replace('#include <beginnormal_vertex>', NORMAL).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}vdS=shade;${body}`)
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;varying float vdS;uniform sampler2D shadeT,wearT,mirrorT;uniform mat4 mirrorM,beamM;uniform float beam,fine,wet,mirrorK;float vdWetA=0.,vdPud=0.;${NOISE}${BOX}
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;varying vec3 vdN;varying float vdS;uniform sampler2D shadeT,wearT,mirrorT,lampT;uniform float lamps,rain,vdT;uniform mat4 mirrorM,beamM;uniform float beam,fine,wet,mirrorK;float vdWetA=0.,vdPud=0.;${NOISE}${BOX}
 vec2 vdMap(){return ${AREA};}
-float vdSh(){vec2 m=vdMap();if(vdN.y>.9&&vdW.y<.3&&all(greaterThan(m,vec2(0.)))&&all(lessThan(m,vec2(1.))))return texture2D(shadeT,m).r;return vdS;}${WET}`).replace('#include <aomap_fragment>', SHADE).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${MIRROR}${BEAM}`)
-  s.uniforms.shadeT = shared.shadeT; s.uniforms.wearT = shared.wearT; s.uniforms.fine = shared.fine; for (const n of ['wet', 'mirrorT', 'mirrorM', 'mirrorK', 'beamM', 'beam'] as const) s.uniforms[n] = shared[n]
+vec2 vdAt(vec2 p){return ${AT};}
+float vdSh(){vec2 m=vdMap();if(vdN.y>.9&&vdW.y<.3&&all(greaterThan(m,vec2(0.)))&&all(lessThan(m,vec2(1.))))return texture2D(shadeT,m).r;return vdS;}${WET}${RINGS}`).replace('#include <aomap_fragment>', SHADE).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${MIRROR}${BEAM}${LAMPS.replace('VDOUT', 'normalize(vdN).xz*1.1').replaceAll('VDWRAP', '.1')}`)
+  s.uniforms.shadeT = shared.shadeT; s.uniforms.wearT = shared.wearT; s.uniforms.fine = shared.fine; for (const n of ['wet', 'mirrorT', 'mirrorM', 'mirrorK', 'beamM', 'beam', 'lampT', 'lamps', 'rain'] as const) s.uniforms[n] = shared[n]; s.uniforms.vdT = shared.time
+}
+/** Sharper textures for a picture that is drawn small and put together from several frames. Only for materials that keep three.js' own texture steps, so it comes last. */
+function crisp(s: THREE.WebGLProgramParametersWithUniforms) {
   for (const [k, v, u] of [['map', 'map', 'vMapUv'], ['normal', 'normalMap', 'vNormalMapUv'], ['roughnessmap', 'roughnessMap', 'vRoughnessMapUv']]) { const c = k === 'normal' ? 'normal_fragment_maps' : `${k}_fragment`; s.fragmentShader = s.fragmentShader.replace(`#include <${c}>`, (THREE.ShaderChunk as Record<string, string>)[c].replaceAll(`texture2D( ${v}, ${u} )`, `texture2D( ${v}, ${u}, log2(fine) )`)) }
 }
 /** What years of traffic leave behind: polished wheel tracks, dust along the kerb, patches with sealed edges and cracks. The places come from `wear`. */
@@ -76,7 +99,8 @@ function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false, road
     s.fragmentShader = s.fragmentShader.replace('vec4 diffuseColor', 'float vdDull=0.,vdDeep=0.,vdLow=0.;vec4 diffuseColor')
     if (road) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;${CARVE}`).replace('varying vec3 vdW;varying vec3 vdN;', 'varying vec3 vdN;')
     if (ground) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', `roughnessFactor=vdDamp(clamp(${road ? 'mix(roughnessFactor,.85,.6)+vdDull' : 'roughnessFactor'},.3,1.));\n#include <metalnessmap_fragment>`)
-      .replace('#include <lights_physical_fragment>', `{${road ? 'vec3 c=vdCarve(vec3(0.,1.,0.),vdDeep);normal=normalize(normal+(viewMatrix*vec4(c-vec3(0.,1.,0.),0.)).xyz);' : ''}normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(vdPud,vdWetA*.45)));}\n#include <lights_physical_fragment>`)
+      .replace('#include <lights_physical_fragment>', `{${road ? 'vec3 c=vdCarve(vec3(0.,1.,0.),vdDeep);normal=normalize(normal+(viewMatrix*vec4(c-vec3(0.,1.,0.),0.)).xyz);' : ''}normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(vdPud,vdWetA*.45)));if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz);}}\n#include <lights_physical_fragment>`)
+    crisp(s)
   }
   m.customProgramCacheKey = () => `boxed${macro}${grass}${road}${ground}`; return m
 }
@@ -114,7 +138,7 @@ else if(vdK==7){float up=clamp(vdNn.y*.5+.5,0.,1.)*mid;vdCol=mix(vdCol,vdB.rgb,s
 else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+vdNoise(vec2(q.x*9.,q.y*140.))*.4;vdCol=mix(vdCol,vdB.rgb,mix(smoothstep(.25,.75,g),.5,smoothstep(.004,.03,px)));}
 }
 diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);
-if(vdK==3||vdK==9){vdRough=mix(vdRough,.85,.5);vdSoak(diffuseColor.rgb,0.);vdRough=vdDamp(vdRough);vdBump*=1.-.8*vdPud;}`
+if(vdK==3||vdK==9){vdRough=mix(vdRough,.85,.5);vdSoak(diffuseColor.rgb,0.);vdRough=vdDamp(vdRough);vdBump*=1.-.8*vdPud;if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));vdBump+=vec3(r.x,0.,r.y);}}`
 /**
  * Night light worked out per pixel instead of with real lamps, after a blue-hour photograph: floodlights on the ground throw amber up
  * the front and the towers, undersides of cornices catch most of it, side walls little. The table's last number tells what shines.
@@ -145,11 +169,15 @@ function shared_(rows: number[][], plaster: THREE.Texture, grain: THREE.Texture)
   }
   m.customProgramCacheKey = () => 'palette'; return m
 }
+/** Behind some windows somebody is at home. `pal` holds the number of the window, so a whole window is lit or dark; shops at street level more often. */
+const ROOMS = /* glsl */ `
+float vdOn=0.;if(lamps>0.){float a=fract(vdId*.6180339),b=fract(vdId*.7548777+.31),c=fract(vdId*.5698403+.77);vdOn=step(a,vdW.y<4.6?.5:.36)*lamps;
+if(vdOn>0.){vec2 q=vdBox(vdW,vdN);float f=.72+.28*vdNoise(vec2(q.x*7.+b*40.,q.y*.5))*smoothstep(.2,.7,c)+.12*vdFbm(q*1.6+b*9.);totalEmissiveRadiance+=(b>.94?vec3(.42,.6,1.)*.6:mix(vec3(1.,.6,.27),vec3(1.,.84,.6),b))*(.35+.75*c)*f*vdOn*.95;}}`
 /** Window panes: see-through straight on, a mirror of the sky at a slant. */
-function pane(color: string, base: number) {
+function pane(color: string, base: number, rooms = false) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.04, metalness: 0.55, transparent: true, depthWrite: false, envMapIntensity: 1.25 })
-  m.onBeforeCompile = (s) => { place(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '{vec2 q=vdBox(vdW,vdN);vec2 c=floor(q/vec2(1.3,1.7));vec2 t=(vec2(vdHash(c+3.1),vdHash(c+8.7))-.5)*.035+(vec2(vdNoise(q*1.3),vdNoise(q*1.3+31.))-.5)*.03;vec3 b=normalize(vec3(vdN.z,0.,-vdN.x)+vec3(1e-4));normal=normalize(normal+(viewMatrix*vec4(b*t.x+vec3(0.,t.y,0.),0.)).xyz);}').replace('#include <opaque_fragment>', `{float c=1.-abs(dot(normalize(vViewPosition),normal));diffuseColor.a=mix(${base.toFixed(2)},1.,c*c*c);}\n#include <opaque_fragment>`) }
-  m.customProgramCacheKey = () => `pane${base}`; return m
+  m.onBeforeCompile = (s) => { place(s, rooms ? 'attribute float pal;flat varying float vdId;' : '', rooms ? 'vdId=pal;' : ''); if (rooms) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying float vdId;').replace('#include <emissivemap_fragment>', ROOMS); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '{vec2 q=vdBox(vdW,vdN);vec2 c=floor(q/vec2(1.3,1.7));vec2 t=(vec2(vdHash(c+3.1),vdHash(c+8.7))-.5)*.035+(vec2(vdNoise(q*1.3),vdNoise(q*1.3+31.))-.5)*.03;vec3 b=normalize(vec3(vdN.z,0.,-vdN.x)+vec3(1e-4));normal=normalize(normal+(viewMatrix*vec4(b*t.x+vec3(0.,t.y,0.),0.)).xyz);}').replace('#include <opaque_fragment>', `{float c=1.-abs(dot(normalize(vViewPosition),normal));diffuseColor.a=mix(${base.toFixed(2)},1.,c*c*c);${rooms ? 'diffuseColor.a=max(diffuseColor.a,vdOn*.94);' : ''}}\n#include <opaque_fragment>`) }
+  m.customProgramCacheKey = () => `pane${base}${rooms}`; return m
 }
 /** Rippling water and the moving streaks of the jets. */
 function liquid(color: string, opacity: number, jet = false) {
@@ -181,15 +209,15 @@ export function createMaterials(manager: THREE.LoadingManager, renderer: THREE.W
   const pbr = (key: string, set: string, size: number, color: string, macro: number, bump = 1, grass = false, road = false, ground = road) => {
     const b = `textures/${set}`; all[key] = boxed(new THREE.MeshStandardMaterial({ map: tex(`${b}_diff.jpg`, true, size), normalMap: tex(`${b}_nor.jpg`, false, size), roughnessMap: tex(`${b}_arm.jpg`, false, size), color, normalScale: new THREE.Vector2(bump, bump) }), macro, grass, road, ground)
   }
-  const sh = (shared.shadeT.value = tl.load('textures/map/shade.png')); sh.anisotropy = 4; const wr = (shared.wearT.value = wear(city)); wr.anisotropy = aniso
+  const none = new THREE.DataTexture(new Uint8Array([0, 128, 128, 0]), 1, 1); none.needsUpdate = true; shared.lampT.value = none; const sh = (shared.shadeT.value = tl.load('textures/map/shade.png')); sh.anisotropy = 4; const wr = (shared.wearT.value = wear(city)); wr.anisotropy = aniso
   pbr('walk', 'concrete_pavement_02', 2.4, '#dccba6', 0.35, 1, false, false, true); pbr('yard', 'concrete_pavement_02', 3, '#b9b2a4', 0.5, 1, false, false, true); pbr('foot', 'concrete_pavement_02', 2, '#efe4cb', 0.35, 1, false, false, true)
   pbr('cycle', 'worn_asphalt', 3, '#ffb0a0', 0.3, 1, false, false, true); pbr('lane', 'asphalt_02', 3.4, '#dcdad6', 0.5, 1, false, false, true); pbr('road', 'asphalt_02', 4, '#c4c4c6', 0.4, 1, false, true)
   pbr('soil', 'brown_mud_leaves_01', 1.8, '#c9b8a4', 0.4); pbr('grass', 'leafy_grass', 2.6, '#dfe6cf', 0.3, 1.4, true)
   pbr('roof0', 'clay_roof_tiles_02', 2.4, '#d9ab98', 0.5, 1.3); pbr('roof1', 'grey_roof_tiles_02', 2.4, '#b9b0a8', 0.5); pbr('roof2', 'asphalt_02', 5, '#cfcbc3', 0.6); pbr('roof3', 'clay_roof_tiles_02', 2.4, '#a5796c', 0.5, 1.3)
-  const picture = (key: string, file: string, p: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ map: tex(`textures/map/${file}`, true), roughness: 0.5, ...p }); m.onBeforeCompile = (s) => place(s); m.customProgramCacheKey = () => 'picture'; all[key] = m }
+  const picture = (key: string, file: string, p: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ map: tex(`textures/map/${file}`, true), roughness: 0.5, ...p }); m.onBeforeCompile = (s) => { place(s); crisp(s) }; m.customProgramCacheKey = () => 'picture'; all[key] = m }
   picture('dial', 'dial_dark.png'); picture('dialW', 'dial_light.png'); picture('img:medallion.png', 'medallion.png', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   all.uber = shared_(palette, tex('textures/painted_plaster_wall_nor.jpg', false), tex('textures/grain.jpg', false))
-  all.glass = pane('#6f8188', 0.34); all.pglass = pane('#a9c6cc', 0.28); (all.pglass as THREE.Material).side = THREE.DoubleSide
+  all.glass = pane('#6f8188', 0.34, true); all.pglass = pane('#a9c6cc', 0.28); (all.pglass as THREE.Material).side = THREE.DoubleSide
   all.water = liquid('#3f8fa6', 0.6); all.waterG = liquid('#7f9a8c', 0.42); all.foam = liquid('#ffffff', 0.75, true)
   return { all }
 }

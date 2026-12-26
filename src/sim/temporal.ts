@@ -34,13 +34,15 @@ void main(){
  gl_FragColor=vec4(dec(mix(was,col,w)),1.);}`
 /** Sharpens where there is room for it, then tone mapping and a grain finer than one colour step against banding. */
 const FINISH = /* glsl */ `
-precision highp float;uniform sampler2D tDiffuse,bloomT;uniform vec2 high;uniform float sharp,bloom;varying vec2 vUv;
+precision highp float;uniform sampler2D tDiffuse,bloomT;uniform vec2 high;uniform float sharp,bloom,contrast,rich;uniform vec3 lo,hi;varying vec2 vUv;
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 vec3 glow;
 vec3 at(vec2 o){return sRGBTransferOETF(vec4(CustomToneMapping(texture2D(tDiffuse,vUv+o/high).rgb+glow),1.)).rgb;}
-void main(){glow=bloom>0.?texture2D(bloomT,vUv).rgb*bloom:vec3(0.);vec3 e=at(vec2(0.)),a=at(vec2(0.,1.)),b=at(vec2(-1.,0.)),c=at(vec2(1.,0.)),d=at(vec2(0.,-1.)),lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d)));
- vec3 w=sqrt(clamp(min(lo,1.-hi)/max(hi,1e-3),0.,1.))*-mix(.125,.2,sharp);vec3 r=(e+(a+b+c+d)*w)/(1.+4.*w);
+void main(){glow=bloom>0.?texture2D(bloomT,vUv).rgb*bloom:vec3(0.);vec3 e=at(vec2(0.)),a=at(vec2(0.,1.)),b=at(vec2(-1.,0.)),c=at(vec2(1.,0.)),d=at(vec2(0.,-1.)),least=min(e,min(min(a,b),min(c,d))),most=max(e,max(max(a,b),max(c,d)));
+ vec3 w=sqrt(clamp(min(least,1.-most)/max(most,1e-3),0.,1.))*-mix(.125,.2,sharp);vec3 r=clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,1.);
+ // the hour's own colours: shadows and lights each get a cast, pure black and white stay what they are
+ float l=dot(r,vec3(.3,.59,.11));r+=(lo-.5)*.42*(1.-l)*(1.-l)*smoothstep(0.,.22,l)+(hi-.5)*.42*l*smoothstep(1.,.75,l);r=mix(vec3(dot(r,vec3(.3,.59,.11))),r,rich);r=clamp(r,0.,1.);r=mix(r,r*r*(3.-2.*r),contrast);
  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));gl_FragColor=vec4(clamp(r,0.,1.)+(n-.5)/255.,1.);}`
 /**
  * Draws the city with fewer pixels and builds the full picture from the last frames. Every frame looks through slightly other
@@ -50,7 +52,7 @@ export class Temporal {
   private quad = new FullScreenQuad(); private a: THREE.WebGLRenderTarget; private b: THREE.WebGLRenderTarget; private raw: THREE.WebGLRenderTarget; private i = 0; private fresh = true
   private last = new THREE.Matrix4(); private keep = new THREE.Matrix4(); private keepInv = new THREE.Matrix4(); private at = new THREE.Vector3(); private low = new THREE.Vector2(1, 1); private high = new THREE.Vector2(1, 1)
   private resolve = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: RESOLVE, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { now: { value: null }, past: { value: null }, depthT: { value: null }, low: { value: this.low }, high: { value: this.high }, jit: { value: new THREE.Vector2() }, back: { value: new THREE.Matrix4() }, reset: { value: 1 }, near: { value: 0.1 }, far: { value: 1000 }, ...moverUniforms() } })
-  private finish = new THREE.RawShaderMaterial({ vertexShader: `precision highp float;attribute vec3 position;attribute vec2 uv;${VERT}`, fragmentShader: FINISH, depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: null }, high: { value: this.high }, sharp: { value: 0.55 }, bloomT: { value: null }, bloom: { value: 0 }, toneMappingExposure: { value: 1 } } })
+  private finish = new THREE.RawShaderMaterial({ vertexShader: `precision highp float;attribute vec3 position;attribute vec2 uv;${VERT}`, fragmentShader: FINISH, depthTest: false, depthWrite: false, uniforms: { tDiffuse: { value: null }, high: { value: this.high }, sharp: { value: 0.55 }, bloomT: { value: null }, bloom: { value: 0 }, contrast: { value: 0 }, rich: { value: 1 }, lo: { value: new THREE.Color(0.5, 0.5, 0.5) }, hi: { value: new THREE.Color(0.5, 0.5, 0.5) }, toneMappingExposure: { value: 1 } } })
   readonly post = new Post(this.quad); private inv = new THREE.Matrix4(); private past = new THREE.Matrix4()
   /** `pass` draws the scene with its ambient occlusion and offers the depth it was drawn with. */
   constructor(private pass: any) {
@@ -62,6 +64,7 @@ export class Temporal {
     this.high.set(W, H); this.low.set(Math.max(1, Math.round(w * share)), Math.max(1, Math.round(h * share)))
     for (const t of [this.a, this.b]) t.setSize(this.high.x, this.high.y); this.raw.setSize(this.low.x, this.low.y); this.pass.setSize(this.low.x, this.low.y); this.post.setSize(this.high, this.low)
   }
+  /** Distances of the last picture, for what is laid over it. */ get depth(): THREE.Texture { return this.pass.beautyRenderTarget.depthTexture }
   /** Forgets the past: after a jump, a new size or another time of day. */
   cut() { this.fresh = true }
   render(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera, dt: number, look: Look) {
@@ -69,10 +72,10 @@ export class Temporal {
     if (c.position.distanceToSquared(this.at) > 9) this.fresh = true
     this.at.copy(c.position); const still = this.fresh; this.past.copy(this.last); reprojection(c, this.last, R.back.value); this.inv.multiplyMatrices(P, c.matrixWorldInverse).invert(); setMover(R as unknown as ReturnType<typeof moverUniforms>, look.mover, this.inv, this.past); this.last.multiplyMatrices(P, c.matrixWorldInverse); this.keep.copy(P); this.keepInv.copy(c.projectionMatrixInverse)
     shift(c, x, y, this.low.x, this.low.y); try { this.pass.render(r, this.raw, this.raw, dt, false) } finally { P.copy(this.keep); c.projectionMatrixInverse.copy(this.keepInv) }
-    const depth = this.pass.beautyRenderTarget.depthTexture; this.post.mist(r, c, look, depth, this.raw)
+    const depth = this.pass.beautyRenderTarget.depthTexture; this.post.mist(r, c, look, depth, this.raw); if (look.air) { r.setRenderTarget(this.raw); look.air.draw(r, c, depth) }
     R.now.value = this.raw.texture; R.past.value = this.a.texture; R.depthT.value = this.pass.beautyRenderTarget.depthTexture; R.jit.value.set(x, y); R.reset.value = +this.fresh; R.near.value = c.near; R.far.value = c.far; this.fresh = false
     this.quad.material = this.resolve; r.setRenderTarget(this.b); this.quad.render(r); [this.a, this.b] = [this.b, this.a]
-    const F = this.finish.uniforms, sharp = still ? this.a.texture : this.post.blur(r, c, look, depth, this.a.texture, R.back.value, this.inv, this.past, dt); F.bloomT.value = this.post.bloom(r, look, sharp); F.bloom.value = look.bloom; F.tDiffuse.value = sharp; F.toneMappingExposure.value = r.toneMappingExposure; this.quad.material = this.finish; r.setRenderTarget(null); this.quad.render(r)
+    const F = this.finish.uniforms, sharp = still ? this.a.texture : this.post.blur(r, c, look, depth, this.a.texture, R.back.value, this.inv, this.past, dt); F.bloomT.value = this.post.bloom(r, look, sharp); F.bloom.value = look.bloom; if (look.grade) { const G = look.grade; F.lo.value.copy(G.lo); F.hi.value.copy(G.hi); F.contrast.value = G.contrast; F.rich.value = G.rich } F.tDiffuse.value = sharp; F.toneMappingExposure.value = r.toneMappingExposure; this.quad.material = this.finish; r.setRenderTarget(null); this.quad.render(r)
   }
   dispose() { this.post.dispose(); this.a.dispose(); this.b.dispose(); this.raw.dispose(); this.resolve.dispose(); this.finish.dispose(); this.quad.dispose(); this.pass.dispose?.() }
 }

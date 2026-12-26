@@ -6,6 +6,8 @@ export interface Look {
   sun: THREE.DirectionalLight; dir: THREE.Vector3; /** Colour of the haze in the shade. */ haze: THREE.Color
   /** Length of the smear as a share of the way moved in a 60th of a second. */ blur: number
   /** Light that spills over from things brighter than white. */ bloom: number
+  /** Smoke and light in the air, laid over the fog. */ air?: { draw(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera, depth: THREE.Texture | null): void }
+  /** Colours of the finished picture; `lo` and `hi` as shown on the screen. */ grade?: { lo: THREE.Color; hi: THREE.Color; contrast: number; rich: number }
   /** The one large thing that moves on its own: where it is, where it was, and its box. */ mover?: { now: THREE.Matrix4; last: THREE.Matrix4; lo: THREE.Vector3; hi: THREE.Vector3 }
 }
 const VERT = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'

@@ -14,14 +14,18 @@ import { Gates } from './gates'
 import { Gps, Navigator } from './gps'
 import { Interactions } from './interact'
 import { GroundMask } from './mask'
-import { createMaterials, shared } from './materials'
+import { createMaterials, lampLit, shared } from './materials'
 import { Player, RADIUS } from './player'
 import { BODY_LAYER, bodyLight, patchShadows } from './shadow'
+import { Air } from './air'
+import { lampMap } from './lamplight'
+import { Rain } from './rain'
 import { Mirror, MIRROR_LAYER } from './mirror'
+import { Horizon, openWalls } from './occlusion'
 import type { Look } from './post'
 import { SUN_DEPTH, SunShadow } from './sunshadow'
 import { Pace, patchTone, Temporal } from './temporal'
-import { aimSun, applySky, createSky, daybreak, SKIES, type Sky, SUN } from './sky'
+import { aimSun, applySky, createSky, daybreak, overcast, SKIES, type Sky, SUN } from './sky'
 import { Trainer } from './trainer'
 import { createTiles, tilesEnabled } from './tiles'
 import { churchWorld } from './world/church'
@@ -42,11 +46,11 @@ export class Simulator {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 4000); readonly audio = new Ambience(); body?: Body; actions?: Interactions
   readonly renderer: THREE.WebGLRenderer; readonly world = new CollisionWorld(); player!: Player; game!: Game; trainer!: Trainer; readonly gates = new Gates()
   private temporal?: Temporal; private ao?: any; private sun = new THREE.DirectionalLight('#fff0d8', 3.7); private shadow!: SunShadow; private shadowAt = new THREE.Vector3(1e9, 0, 0)
-  private city!: CityData; private mask!: GroundMask; private town!: TownMap; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
+  private city!: CityData; private mask!: GroundMask; private town!: TownMap; private horizon!: Horizon; private veg!: Vegetation; private birds!: Birds; private updates: ((t: number) => void)[] = []; private raf = 0; private last = 0; private time = 0
   private intro?: { fly: Arrival; done: () => void }; private demo?: Vigil; /** How far day has broken since the menu, 0..1. */ private dawn = 1; private dawning = 0; private ro: ResizeObserver; private disposed = false; private acc = 0; private frames = 0; private me = bodyLight(); private sent = ''; private spot = ''; private spotFor = 0; private shown = ''; private promptId = ''; private wide = 66; private slow = 0; private scale = 1; private placeT = 0; private cleanup: (() => void)[] = []
   constructor(private host: HTMLElement, private settings: Settings, private hooks: Hooks) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: settings.quality === 'low', powerPreference: 'high-performance' }))
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; patchShadows(); patchTone(); this.shadow = new SunShadow(this.sun, r, this.scene, (on) => this.town?.plain(on)); this.camera.layers.enable(BODY_LAYER); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 0.95; r.info.autoReset = false
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; patchShadows(); patchTone(); this.shadow = new SunShadow(this.sun, r, this.scene, (part) => this.town?.cast(part)); this.camera.layers.enable(BODY_LAYER); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 0.95; r.info.autoReset = false
     host.appendChild(r.domElement); this.scene.fog = new THREE.FogExp2('#b9c9d8', 0.00125); this.scene.environmentIntensity = 1.35
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host)
     const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (this.intro && !e.repeat) this.skipIntro(); if (e.code === 'Escape' && this.drag) this.setDrag(false) }
@@ -77,7 +81,7 @@ export class Simulator {
   private drive(dt: number) {
     const P = this.player, c = this.car; if (this.driving && P.cheat.fly) this.alight(false)
     if (this.driving) {
-      const on = (a: 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint') => +(P.enabled && this.active() && P.down(a)); c.wet = shared.wet.value; const gas = on('forward'); c.update({ gas, brake: on('back'), steer: on('left') - on('right'), hand: !!on('jump'), nitro: !!on('sprint') }, dt)
+      const on = (a: 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint') => +(P.enabled && this.active() && P.down(a)); c.wet = shared.wet.value; const gas = (this.gas = on('forward')); c.update({ gas, brake: on('back'), steer: on('left') - on('right'), hand: !!on('jump'), nitro: !!on('sprint') }, dt)
       P.pos = [...c.pos]; P.feet = c.level; P.vel.set(0, 0); this.audio.engine(!this.resting, c.revs, gas, c.speed, c.slip, c.boosting)
     } else if (c.speed) c.update(COAST, dt)
   }
@@ -107,20 +111,24 @@ export class Simulator {
   /** The city's shadow is drawn again with the next frame. */ redraw() { this.shadowAt.set(1e9, 0, 0); this.temporal?.cut() }
   private dome!: THREE.Mesh; /** Always in the scene, so that nightfall needs no new shaders. */ private hemi = new THREE.HemisphereLight('#4f7dff', '#26304a', 0)
   /** Time of day and haze, for the trainer. */
-  sky(k: Sky, fog: number) {
-    const moved = Math.abs(this.sunAt[0] - k.az) + Math.abs(this.sunAt[1] - k.el) > 0.01; this.sunAt = [k.az, k.el]; aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; this.hemi.intensity = k.hemi
-    const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.look.mist = k.mist * fog; this.look.haze.set(k.fog).multiplyScalar(0.07 * k.env); if (moved) this.redraw()
+  sky(k: Sky, fog: number) { k = overcast(k, shared.rain.value)
+    const moved = Math.abs(this.sunAt[0] - k.az) + Math.abs(this.sunAt[1] - k.el) > 0.01; this.sunAt = [k.az, k.el]; aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; shared.lamps.value = k.lamps; this.hemi.intensity = k.hemi
+    const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.look.mist = k.mist * fog; this.look.haze.set(k.fog).multiplyScalar(0.07 * k.env); const G = this.look.grade!; for (const [c, h] of [[G.lo, k.lo], [G.hi, k.hi]] as const) c.set(h).convertLinearToSRGB(); G.contrast = k.contrast; G.rich = k.rich
+    if (this.air) { this.air.light.set(k.fog).multiplyScalar(0.55 * k.env + 0.25 * k.hemi).add(this.pour0.set(k.color).multiplyScalar(0.11 * k.sun)).add(this.pour0.set('#ffb060').multiplyScalar(0.07 * k.lamps)); const L = this.air.light; L.lerp(this.pour0.setScalar(L.r * 0.3 + L.g * 0.6 + L.b * 0.1), 0.6); this.rainfall!.tint.set(k.fog).convertLinearToSRGB().lerp(this.pour0.set('#ffffff'), 0.32).multiplyScalar(0.55 + 0.45 * Math.min(1, k.env * 1.4)).lerp(this.pour0.set('#b89f80').convertLinearToSRGB(), 0.4 * k.lamps) } if (moved) this.redraw()
   }
-  /** Wet ground, for the trainer. */ rain(k = this.damp) { this.damp = k; shared.wet.value = this.settings.quality === 'low' ? k * 0.8 : k } private damp = 1 // without the mirror large wet areas would only look like pale fog
+  private air?: Air; private rainfall?: Rain; private pour0 = new THREE.Color(); private rainTo = 0; private wind: [number, number] = [1.1, 0.5]; private gas = 0
+  /** Falling rain, for the trainer. Clouds, drops and puddles come and go within a few seconds. */ pour(k: number) { this.rainTo = k }
+  private shower(dt: number) { const r = shared.rain; if (r.value !== this.rainTo) { const d = this.rainTo - r.value, s = dt / 3.5; r.value = Math.abs(d) <= s ? this.rainTo : r.value + Math.sign(d) * s; this.day(this.dawn); this.rain() } if (!this.resting) this.audio.rain(r.value) }
+  /** Wet ground, for the trainer. */ rain(k = this.damp) { this.damp = k; const w = Math.max(k, Math.min(1, shared.rain.value * 3) * (0.85 + 0.35 * shared.rain.value)); shared.wet.value = this.settings.quality === 'low' ? w * 0.8 : w } private damp = 1 // without the mirror large wet areas would only look like pale fog
   /** Texels of the sun's shadow per metre. */ private grain = 20; private turn = 0
-  private mirror?: Mirror; private look: Look = { mist: 0, steps: 0, sun: this.sun, dir: SUN, haze: new THREE.Color(), blur: 0, bloom: 0 }
+  private mirror?: Mirror; private look: Look = { mist: 0, steps: 0, sun: this.sun, dir: SUN, haze: new THREE.Color(), blur: 0, bloom: 0, grade: { lo: new THREE.Color(), hi: new THREE.Color(), contrast: 0, rich: 1 } }
   private sunAt = [SKIES.golden.az, SKIES.golden.el]
   /** Ends the menu's blue hour within the given seconds. */
   private breakDay(s: number) { if (this.dawn < 1) { if (s > 0) this.dawning = 1 / s; else this.day(1) } }
   private day(k: number) { const T = this.trainer.state; this.dawn = k; if (k >= 1) this.dawning = 0; this.sky(k >= 1 ? SKIES[T.sky] : daybreak(SKIES[T.sky], k), T.fog) }
   /** What the trainer switches on and off. Shadows are faded instead of removed, so no shader has to be compiled again. */
   layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean) {
-    if (k === 'houses') this.town.houses.visible = on; else if (k === 'trees') this.veg.group.visible = on; else if (k === 'birds') this.birds.group.visible = on; else if (k === 'shadows') this.sun.shadow.intensity = this.me.light.shadow.intensity = +on; else { this.town.full = on; this.town.refresh() } this.redraw()
+    if (k === 'houses') { this.town.houses.visible = on; this.veg.refresh() } else if (k === 'trees') this.veg.group.visible = on; else if (k === 'birds') this.birds.group.visible = on; else if (k === 'shadows') this.sun.shadow.intensity = this.me.light.shadow.intensity = +on; else { this.town.full = on; this.town.refresh() } this.redraw()
   }
   /** The current picture without the HUD. */
   async picture() {
@@ -136,14 +144,14 @@ export class Simulator {
     const texturesReady = new Promise<void>((r) => (mgr.onLoad = () => r()))
     const get = async (u: string) => { mgr.itemStart(u); try { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return await r.arrayBuffer() } finally { mgr.itemEnd(u) } }
     mgr.itemStart('scene'); report(); for (const n of Object.keys(SHOTS)) get(`audio/${n}.mp3`).catch(() => {}) // decoded after the first click, from the browser's cache
-    const [cb, mb] = await Promise.all([get('data/city.json'), get('data/map.vdm')])
+    const [cb, mb, wb] = await Promise.all([get('data/city.json'), get('data/map.vdm'), get('data/occluders.bin')]); this.horizon = new Horizon(openWalls(wb))
     const c = (this.city = JSON.parse(new TextDecoder().decode(cb)) as CityData); c.tracks = c.tracks.map(smoothLine)
     await next('Anyagok és fények előkészítése'); const map = await openMap(mb), M = createMaterials(mgr, this.renderer, map.head.palette, c).all; const sky = await createSky(mgr, this.renderer, this.scene); this.dome = sky.sky; shared.glow.value = shared.flood.value = 0; this.cleanup.push(sky.dispose); this.updates.push(() => sky.sky.position.copy(this.camera.position))
     this.mask = new GroundMask(c)
     const disc = (r: number, color: string, y: number) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({ color, roughness: 1 })); o.rotation.x = -Math.PI / 2; o.position.y = y; this.scene.add(o) }; disc(2500, '#8b8f7c', -0.35); disc(640, '#7d7a66', -0.14)
-    const town = (this.town = new TownMap(map, M)), T = ['Burkolatok és sínek', 'Házak', 'Nagytemplom', 'Szobrok és szökőkút']; for (const k of town.build()) await next(`${T[Math.min(3, Math.floor(k * 4))]} betöltése`); this.scene.add(town.group)
+    const town = (this.town = new TownMap(map, M, this.horizon)), T = ['Burkolatok és sínek', 'Házak', 'Nagytemplom', 'Szobrok és szökőkút']; for (const k of town.build()) await next(`${T[Math.min(3, Math.floor(k * 4))]} betöltése`); this.scene.add(town.group)
     const fountain = buildFountain(c); this.scene.add(fountain.mesh); this.updates.push(fountain.update)
-    this.veg = new Vegetation(c, this.mask, this.settings.quality); this.scene.add(this.veg.group); for (const _ of this.veg.generate(this.settings.quality)) await next('Fák ültetése')
+    this.veg = new Vegetation(c, this.mask, this.settings.quality, this.horizon); this.scene.add(this.veg.group); for (const _ of this.veg.generate(this.settings.quality)) await next('Fák ültetése'); await this.veg.flatten(this.renderer)
     this.birds = new Birds(); this.scene.add(this.birds.group)
     await next('A sétáló alakja'); this.body = await Body.load(mgr, this.ground); this.scene.add(this.body.group); this.wagon = await CarModel.load(mgr); this.scene.add(this.wagon.group)
     // collision
@@ -154,6 +162,7 @@ export class Simulator {
     W.bounds = { ...BOUNDS }; this.car = new Car(W, this.ground); this.car.onHit = (v) => this.audio.crash(v); this.chase = new Chase(W, this.ground); this.findLot(); this.park(); this.nav = new Navigator((this.gps = new Gps(c)))
     this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.demo || this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.demo || this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.demo || this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on && !this.demo) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { if (this.demo) return; this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
+    shared.rain.value = 0; shared.lampT.value = lampMap(town.lamps, openWalls(wb)); this.air = new Air(c, town.lamps, this.ground, (x, y) => !W.inBuilding(x, y)); this.rainfall = new Rain(); for (const g of [this.veg.group, this.wagon?.group, this.body?.group]) g?.traverse((o) => { const m = (o as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) lampLit(q) }); this.look.air = this.air
     this.trainer = new Trainer({ player: this.player, game: this.game, world: W, ground: this.ground, scene: this.scene, church: c.church, stage: this })
     this.actions = new Interactions(c, churchWorld(0, 6), (x, y, yaw) => this.player.sitOn({ x, y, yaw })); this.sun.castShadow = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.camera.layers.set(0); this.sun.shadow.camera.layers.enable(2); this.sun.shadow.normalBias = 0.06; for (const l of [this.hemi, this.sun, this.me.light]) l.layers.enable(MIRROR_LAYER); this.dome.layers.enable(MIRROR_LAYER); this.day(1); this.scene.add(this.hemi, this.sun, this.sun.target, this.me.light, this.me.light.target)
     if (tilesEnabled()) try { await next('3D Tiles réteg csatlakoztatása'); const t = await createTiles(this.camera, this.renderer); this.scene.add(t.group); town.houses.visible = false; this.updates.push(t.update); const ct = setInterval(() => this.hooks.credit(t.attribution()), 2000); this.cleanup.push(() => clearInterval(ct)); this.cleanup.push(t.dispose) } catch (e) { console.warn('A 3D Tiles réteg nem érhető el, marad a saját rekonstrukció.', e) }
@@ -172,7 +181,7 @@ export class Simulator {
     const R = this.renderer; if (compile) { R.setRenderTarget(this.ao?.beautyRenderTarget ?? null); const ready = R.compileAsync(this.scene, this.camera); R.setRenderTarget(null); await ready; if (this.disposed) return }
     const culled: THREE.Object3D[] = [], hidden: THREE.Object3D[] = [], full = this.town.full; this.tick(0); this.town.full = true; this.town.refresh(); this.town.update(this.camera.position)
     this.scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false } if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true } })
-    this.draw(0)
+    this.air!.all = this.rainfall!.all = true; this.draw(0); this.air!.all = this.rainfall!.all = false
     culled.forEach((o) => { o.frustumCulled = true }); hidden.forEach((o) => { o.visible = false }); this.town.full = full; this.town.refresh(); this.redraw(); this.render(0)
   }
   /** Settles when the loaded game can start without a hitch; a change of quality in the menu starts it anew. */
@@ -203,7 +212,7 @@ export class Simulator {
     this.town.quality(this.settings.quality)
     const q = this.settings.quality, P = PROFILE[q], s = this.sun.shadow, max = Math.min(P.shadow, this.renderer.capabilities.maxTextureSize); s.mapSize.set(max, max); this.shadow.resize()
     const c = s.camera; c.left = c.bottom = -P.half; c.right = c.top = P.half; c.near = 10; c.far = 10 + SUN_DEPTH; s.bias = -0.2 / SUN_DEPTH; this.grain = Math.round(max / (2 * P.half)); c.updateProjectionMatrix(); this.shadowAt.set(1e9, 0, 0)
-    this.temporal?.dispose(); this.temporal = undefined; this.mirror?.dispose(); this.mirror = undefined; this.ao = undefined; shared.fine.value = PROFILE[q].share; this.pace.reset(); this.veg.quality(q)
+    this.temporal?.dispose(); this.temporal = undefined; this.mirror?.dispose(); this.mirror = undefined; this.ao = undefined; shared.fine.value = PROFILE[q].share; this.pace.reset(); this.veg.quality(q); this.air!.share = this.rainfall!.share = q === 'high' ? 1 : q === 'medium' ? 0.6 : 0.35
     if (q !== 'low') {
       const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1; this.ao = new N8AOPass(this.scene, this.camera, w, h); const a = this.ao.configuration; a.aoRadius = 1.6; a.distanceFalloff = 1; a.intensity = 2.6; a.gammaCorrection = false; a.halfRes = q === 'medium'; this.ao.autoDetectTransparency = false; a.transparencyAware = false; /* it would walk the whole city twice more per frame */ a.color = new THREE.Color('#0b0d12'); this.ao.setQualityMode(q === 'high' ? 'Medium' : 'Low')
       this.temporal = new Temporal(this.ao); this.mirror = new Mirror(); this.look.steps = q === 'high' ? 14 : 8
@@ -225,15 +234,17 @@ export class Simulator {
   private walk = 0; private walked = 0
   private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.draw(dt) }
   private draw(dt: number) { this.renderer.info.reset(); this.turn = (this.turn + 0.618034) % 1; this.sun.shadow.radius = this.grain + (this.temporal ? this.turn * 0.98 : 0); this.camera.updateMatrixWorld()
-    const M = this.mirror, h = this.ground(...this.player.pos), on = !!M?.seen(this.camera, h); if (on) { M!.aim(this.camera, h, dt); shared.mirrorK.value = 1 } else M?.off(); this.veg.cull(this.camera, on ? M!.camera : undefined); if (on) { this.body?.whole(true); M!.render(this.renderer, this.scene); this.body?.whole(false) }
+    const M = this.mirror, h = this.ground(...this.player.pos), on = !!M?.seen(this.camera, h); const again = on && M!.due(this.camera); if (again) M!.aim(this.camera, h, dt * 2); if (on) shared.mirrorK.value = 1; else M?.off(); const eye = this.camera.position; this.horizon.off = !this.town.houses.visible; this.horizon.see(eye.x, -eye.z, eye.y, on ? M!.level : h); this.town.select(this.camera, again ? M!.camera : undefined); this.veg.cull(this.camera, on ? M!.camera : undefined); if (again) { this.body?.whole(true); M!.render(this.renderer, this.scene); this.body?.whole(false) }
     this.look.blur = this.settings.blur * (this.driving ? 1 : 0.4); this.look.bloom = this.driving || SKIES[this.trainer.state.sky].glow > 0 || this.dawn < 1 ? 0.09 : 0; const box = this.wagon?.track(); this.look.mover = this.driving ? box : undefined
     shared.beam.value = +this.driving; if (this.driving && box) shared.beamM.value.copy(box.now).invert()
-    if (this.temporal) this.temporal.render(this.renderer, this.camera, dt, this.look); else this.renderer.render(this.scene, this.camera) }
+    if (this.temporal) this.temporal.render(this.renderer, this.camera, dt, this.look); else { this.renderer.render(this.scene, this.camera); this.air?.draw(this.renderer, this.camera, null) }
+    this.rainfall?.draw(this.renderer, this.camera, this.temporal?.depth ?? null, dt, this.wind) }
   private tick(dt: number) {
     shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); this.drive(held ? 0 : dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.guide(); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
     const D = this.demo; this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time)
     if (this.body) { this.body.update(P, dt); this.body.group.visible = T.state.body && !this.driving; this.body.face(Boolean(D || this.intro) || T.state.view !== 'first'); this.me.follow(this.driving ? this.wagon!.group.position.setY(this.car.level) : this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt); else if (this.driving) this.chase.update(this.camera, P, this.car, dt); else T.view(this.camera, dt)
-    this.wagon?.update(this.car, this.camera.position, this.time, dt)
+    this.wagon?.update(this.car, this.camera.position, this.time, dt); this.shower(dt)
+    this.wind[0] = 1.1 + Math.sin(this.time * 0.21) * 0.8; this.wind[1] = 0.5 + Math.cos(this.time * 0.17) * 0.6; this.air?.update(dt, { eye: this.camera.position, car: this.car, driving: this.driving, gas: this.gas, box: this.wagon?.group.matrixWorld, haze: Math.min(1, this.settings.quality === 'low' ? 0 : shared.lamps.value * 0.55 + shared.rain.value * 0.45 + this.look.mist * 8), wind: this.wind })
     const fov = this.intro ? this.intro.fly.fov : D ? D.fov : this.wide + (this.driving ? this.chase.fov : P.kick) + T.state.fov; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p); this.town.update(p)
     const gone = Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z); if (gone > 60 || (gone > 14 && !this.shadow.busy)) { this.updateShadow(p, gone > 60); this.shadowAt.copy(p) }
@@ -273,7 +284,7 @@ export class Simulator {
     this.slow = fps < 42 ? this.slow + 1 : 0; if (this.slow >= 4 && this.scale > 0.6) { this.scale = Math.max(0.6, this.scale - 0.15); this.slow = 0; this.resize() }
   }
   dispose() {
-    this.disposed = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cleanup.forEach((f) => f()); this.player?.dispose(); this.audio.dispose(); this.temporal?.dispose(); this.shadow.dispose()
+    this.disposed = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cleanup.forEach((f) => f()); this.player?.dispose(); this.audio.dispose(); this.temporal?.dispose(); this.veg?.dispose(); this.air?.dispose(); this.rainfall?.dispose(); shared.lampT.value?.dispose(); this.shadow.dispose()
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const k of m.material ? [m.material].flat() : []) { for (const v of Object.values(k)) if (v instanceof THREE.Texture) v.dispose(); k.dispose() } }); if (this.walk) this.game.walked(this.walk); this.renderer.dispose(); this.renderer.domElement.remove()
   }
 }

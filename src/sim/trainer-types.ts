@@ -14,6 +14,7 @@ export interface TrainerState {
   sky: SkyName
   /** Multiplier of the normal haze. */ fog: number
   /** Rain left on the ground, 0 to 1. */ wet: number
+  /** Falling rain, 0 to 1. */ rain: number
   houses: boolean; trees: boolean; birds: boolean; shadows: boolean
   /** Outlines of the collision shapes. */ solids: boolean
   /** Every small piece is drawn at any distance. */ detail: boolean

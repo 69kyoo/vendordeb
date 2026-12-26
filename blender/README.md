@@ -28,6 +28,12 @@ A VENDORDEB ebből a modellből tölti be a teret. Változtatás után három l�
 node tools/pack_map.mjs
 ```
 
+```powershell
+node tools/occluders.mjs
+```
+
+Az utolsó lépés megkeresi, mely falak tömörek, és a `public/data/occluders.bin` fájlba írja őket. A játék ezek alapján hagyja ki a takarásban lévő házakat. Ha a térkép változik, ezt is újra kell futtatni.
+
 A középső lépés (`shade.py`) előre kiszámolja a lágy árnyékot: a falakhoz sarokpontonként, a talajhoz képként (`public/textures/map/shade.png`). Ha kimarad, a falak árnyék nélkül jelennek meg.
 
 Az export a szkriptekből épít, ezért a `.blend` fájlban kézzel végzett módosítás nem kerül át. A fák, a feltérképezett sövények és a virágágyak a játékban a saját, távolság szerint egyszerűsödő változatukkal jelennek meg; a nyírt bokrok és sövénytömbök a modellből jönnek.

@@ -28,7 +28,7 @@ export function rows(page: PageId, t: TrainerApi): Row[] {
   const number = (k: { [K in keyof TrainerState]: TrainerState[K] extends number ? K : never }[keyof TrainerState], label: string, note: string, list: number[], text: (v: number) => string): Row => ({ id: k, label, note, value: text(s[k]), change: (d) => t.set(k, step(list, s[k], d)) })
   if (page === 'root') return [
     { id: 'player', label: 'Játékos', note: 'Repülés, sebesség, ugrás, falak.', page: 'player' }, { id: 'camera', label: 'Kamera', note: 'Belső és külső nézet, látószög.', page: 'camera' },
-    { id: 'teleport', label: 'Teleport', note: 'Ugrás a térkép bármelyik nevezetes pontjára.', page: 'teleport' }, { id: 'world', label: 'Világ', note: 'Napszak, pára, idő, rétegek.', page: 'world' },
+    { id: 'teleport', label: 'Teleport', note: 'Ugrás a térkép bármelyik nevezetes pontjára.', page: 'teleport' }, { id: 'world', label: 'Világ', note: 'Napszak, eső, pára, idő, rétegek.', page: 'world' },
     { id: 'test', label: 'Tesztelés', note: 'Körberepülés, ütközések, adatok, felfedezések.', page: 'test' }, { id: 'reset', label: 'Minden vissza alaphelyzetbe', note: 'Kikapcsol minden módosítást, és visszatesz a földre.', run: () => { t.reset(); return 'Minden alaphelyzetben.' } },
   ]
   if (page === 'player') return [
@@ -48,7 +48,7 @@ export function rows(page: PageId, t: TrainerApi): Row[] {
   ]
   if (page === 'world') return [
     { id: 'sky', label: 'Napszak', note: 'A nap állása és a fények színe. A felhőkép ugyanaz marad.', value: SKIES.find((v) => v[0] === s.sky)?.[1], change: (d) => t.set('sky', cycle(SKIES, s.sky, d)) },
-    number('fog', 'Pára', 'A távoli dolgok elhalványulása.', [0, 0.5, 1, 2, 4, 8, 16], (v) => (v ? times(v) : 'nincs')), number('wet', 'Nedves utak', 'Mennyi eső maradt az úton és a tereken.', [0, 0.5, 0.75, 1, 1.25], (v) => (v ? `${Math.round(v * 100)}%` : 'száraz')), number('time', 'Idő sebessége', 'Lassítás vagy gyorsítás, a futam órája is követi.', [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3], times),
+    number('fog', 'Pára', 'A távoli dolgok elhalványulása.', [0, 0.5, 1, 2, 4, 8, 16], (v) => (v ? times(v) : 'nincs')), number('rain', 'Eső', 'Esőfelhők, hulló eső és nedves utak.', [0, 0.35, 0.65, 1], (v) => (!v ? 'nincs' : v < 0.5 ? 'szemerkél' : v < 0.8 ? 'esik' : 'zuhog')), number('wet', 'Nedves utak', 'Mennyi eső maradt az úton és a tereken.', [0, 0.5, 0.75, 1, 1.25], (v) => (v ? `${Math.round(v * 100)}%` : 'száraz')), number('time', 'Idő sebessége', 'Lassítás vagy gyorsítás, a futam órája is követi.', [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3], times),
     toggle('houses', 'Házak', 'A környező épületek. Az ütközésük megmarad.'), toggle('trees', 'Fák és növények', 'Fák, sövények, virágok.'), toggle('birds', 'Madarak', 'A tér fölött köröző madarak.'),
   ]
   return [
