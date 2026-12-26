@@ -20,6 +20,7 @@ export class Car {
   /** Height, nose-up angle and lean of the body, after springs. */ level = 0; pitch = 0; lean = 0
   readonly wheels = [0, 0, 0, 0]; private pv = 0; private lv = 0; private spent = false
   /** 0 dry, 1 wet. */ wet = 0
+  /** Trainer: multipliers of engine and grip, and nitro without end. */ cheat = { power: 1, grip: 1, nitro: false }
   onHit?: (speed: number) => void
   constructor(private world: CollisionWorld, private ground: (x: number, y: number) => number) {}
   get speed() { return Math.hypot(this.u, this.w) }
@@ -35,13 +36,14 @@ export class Car {
   fits(p: P2, yaw: number) { return RINGS.every((f) => this.world.clear(...this.at(f, 0, p, yaw), RING)) }
   update(d: Drive, dt: number) { if (dt <= 0) return; const n = Math.ceil(dt * 120); for (let i = 0; i < n; i++) this.step(d, dt / n) }
   private step(d: Drive, dt: number) {
-    const grip = G * (1.12 - 0.2 * this.wet), was = this.u, a = Math.abs(this.u)
+    const grip = G * (1.12 - 0.2 * this.wet) * this.cheat.grip, was = this.u, a = Math.abs(this.u)
     // pedals: S brakes first and then reverses, W does the opposite when rolling back
     const back = d.brake > 0 && this.u < 0.4, stop = back ? 0 : d.brake, halt = d.gas > 0 && this.u < -0.4; this.braking = stop > 0 || halt || d.hand
+    if (this.cheat.nitro) this.nitro = 1
     if (this.nitro <= 0) this.spent = true; else if (this.nitro > 0.25) this.spent = false
-    this.boosting = d.nitro && d.gas > 0 && this.u > 1 && !this.spent; this.nitro = clamp(this.nitro + (this.boosting ? -dt / 4.5 : dt / 9), 0, 1)
-    const top = this.boosting ? TOP_NITRO : TOP; let push = 0
-    if (halt) push = 10; else if (d.gas > 0) push = d.gas * (this.boosting ? 11 : 7.4) * Math.max(this.u > top ? -0.12 : 0, 1 - (this.u / top) ** 2)
+    this.boosting = d.nitro && d.gas > 0 && this.u > 1 && !this.spent; this.nitro = this.cheat.nitro ? 1 : clamp(this.nitro + (this.boosting ? -dt / 4.5 : dt / 9), 0, 1)
+    const top = (this.boosting ? TOP_NITRO : TOP) * Math.sqrt(this.cheat.power); let push = 0
+    if (halt) push = 10; else if (d.gas > 0) push = d.gas * (this.boosting ? 11 : 7.4) * this.cheat.power * Math.max(this.u > top ? -0.12 : 0, 1 - (this.u / top) ** 2)
     if (back) push = -4.2 * d.brake * Math.max(0, 1 + this.u / TOP_BACK)
     let hold = 0.35 + 0.0011 * a * a + stop * 0.9 * grip + (d.hand ? 0.38 * grip : 0) + (d.gas || back ? 0 : 0.9); if (halt) hold = 0
     const f = this.u + push * dt; this.u = Math.abs(f) <= hold * dt && !push ? 0 : f - Math.sign(f) * Math.min(Math.abs(f), hold * dt * (push && !stop && !d.hand ? 0.35 : 1))

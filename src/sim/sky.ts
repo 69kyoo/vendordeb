@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { SkyName } from './trainer-types'
+import type { SkyName, TrainerState } from './trainer-types'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 /** Sun position is that of the Poly Haven sky (48 deg elevation) turned to azimuth 215 deg, i.e. a summer mid-afternoon. */
 const EL = (48 * Math.PI) / 180, AZ = (215 * Math.PI) / 180
@@ -27,10 +27,19 @@ const DAWN: Sky = { ...DUSK, color: '#ff9d57', sun: 3.4, env: 0.55, exposure: 1.
 const c0 = new THREE.Color(), c1 = new THREE.Color()
 export function mixSky(a: Sky, b: Sky, k: number): Sky { const o = { ...a } as Record<string, number | string>, q = b as unknown as Record<string, number | string>; for (const n in o) { const v = o[n]; o[n] = typeof v === 'number' ? v + ((q[n] as number) - v) * k : `#${c0.set(v).lerp(c1.set(q[n] as string), k).getHexString()}` } return o as unknown as Sky }
 /** Rain clouds over any hour: the sun goes, the sky turns grey and even, and the distance fades. */
-export function overcast(k: Sky, r: number): Sky {
-  if (r <= 0) return k; const c = Math.min(1, r * 1.6), grey = (h: string, by: number, dim: number) => { c0.set(h); const l = c0.r * 0.3 + c0.g * 0.6 + c0.b * 0.1; return `#${c0.lerp(c1.setRGB(l * 0.96, l, l * 1.05), by * c).multiplyScalar(1 - dim * c).getHexString()}` }
+export function overcast(k: Sky, r: number, clouds = 0): Sky {
+  const c = Math.max(clouds, Math.min(1, r * 1.6)); if (c <= 0) return k; const grey = (h: string, by: number, dim: number) => { c0.set(h); const l = c0.r * 0.3 + c0.g * 0.6 + c0.b * 0.1; return `#${c0.lerp(c1.setRGB(l * 0.96, l, l * 1.05), by * c).multiplyScalar(1 - dim * c).getHexString()}` }
   return { ...k, sun: k.sun * (1 - 0.86 * c), env: k.env * (1 - 0.06 * c), sat: k.sat * (1 - 0.72 * c), gain: k.gain * (1 - 0.34 * c), soft: k.soft + (0.55 - k.soft) * 0.75 * c, haze: Math.max(k.haze, 0.95 * c), hc: grey(k.hc, 0.85, 0.12), tint: grey(k.tint, 0.6, 0), fog: grey(k.fog, 0.85, 0.22), density: k.density * (1 + 1.5 * r), mist: k.mist * (1 - 0.5 * c) + 0.002 * r, stars: k.stars * (1 - c), rich: k.rich * (1 - 0.1 * c) }
 }
+/** The hours the named skies stand for. */
+export const HOUR: Record<SkyName, number> = { morning: 7.5, day: 14, golden: 17.5, sunset: 19, night: 23 }
+// The sun goes down before the moon rises in its place, both without light at that moment, so neither the clouds nor the shadows ever jump. Directions only grow.
+const LAST: Sky = { ...SKIES.sunset, az: 284, el: 6, sun: 0, env: 0.3, exposure: 1.25, gain: 0.5, sat: 0.4, fog: '#4d4a58', hc: '#b08a86', tint: '#8f9ac0', glow: 4, hemi: 0.2, flood: 0.7, lamps: 0.75, stars: 0.15 }
+const COURSE: [number, Sky][] = [[-2.5, { ...SKIES.night, az: -55 }], [3.7, { ...SKIES.night, az: 40 }], [5.4, { ...LAST, az: 74 }], [HOUR.morning, SKIES.morning], [HOUR.day, SKIES.day], [HOUR.golden, SKIES.golden], [HOUR.sunset, SKIES.sunset], [20.2, LAST], [21.5, { ...SKIES.night, az: 305 }], [27.7, { ...SKIES.night, az: 400 }]]
+/** The light at any hour of the day. */
+export function skyAt(hour: number): Sky { const h = ((hour % 24) + 24) % 24, i = COURSE.findIndex(([t]) => t > h), [a, A] = COURSE[i - 1], [b, B] = COURSE[i]; return mixSky(A, B, (h - a) / (b - a)) }
+/** The light the trainer asks for. */
+export const skyOf = (s: Pick<TrainerState, 'sky' | 'clock'>) => (s.clock < 0 ? SKIES[s.sky] : skyAt(s.clock))
 /** From the menu's blue hour (0) over a red dawn to the given day (1). */
 export const daybreak = (day: Sky, k: number) => (k < 0.45 ? mixSky(DUSK, { ...DAWN, az: day.az, el: day.el }, k / 0.45) : mixSky({ ...DAWN, az: day.az, el: day.el }, day, (k - 0.45) / 0.55))
 export function aimSun(az: number, el: number) { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; SUN.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)) }

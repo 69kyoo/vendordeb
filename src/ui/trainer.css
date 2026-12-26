@@ -16,6 +16,9 @@
 .trainer footer p { flex: 1 } .trainer footer i { font-style: normal; white-space: nowrap; font-size: 11px } .trainer [data-warn='true'] { color: #ffb21a; font-weight: 700 }
 .tr-stats { position: fixed; z-index: 3; right: clamp(16px, 2vw, 36px); top: clamp(16px, 2vw, 36px); display: grid; gap: 3px; padding: 11px 15px; color: #fff; background: rgb(31 33 38 / .84); border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none }
 .tr-stats div { display: grid; grid-template-columns: 82px 118px } .tr-stats dt { opacity: .75 } .tr-stats dd { text-align: right; font-weight: 700 }
+/* between the live figures and the list of keys */
+.tr-bench { position: fixed; z-index: 3; right: clamp(16px, 2vw, 36px); top: calc(clamp(16px, 2vw, 36px) + 212px); padding: 11px 15px; color: #fff; background: rgb(31 33 38 / .92); border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none }
+.tr-bench h3 { font-size: 15px; font-weight: 750; color: #ffb21a } .tr-bench table { margin-top: 6px; border-spacing: 0 } .tr-bench th { font-weight: 500; opacity: .75 } .tr-bench :is(th, td) { padding: 2px 0 2px 18px; text-align: right } .tr-bench :is(th, td):first-child { padding-left: 0; text-align: left } .tr-bench td { font-weight: 700 }
 .hud[data-off='true'] { visibility: hidden }
 .dot[data-outside='true'] { visibility: hidden }
 @media (prefers-reduced-motion: reduce) { .trainer { animation: none } }

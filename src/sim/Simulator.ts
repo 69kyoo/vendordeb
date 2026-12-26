@@ -25,8 +25,10 @@ import { Horizon, openWalls } from './occlusion'
 import type { Look } from './post'
 import { SUN_DEPTH, SunShadow } from './sunshadow'
 import { Pace, patchTone, Temporal } from './temporal'
-import { aimSun, applySky, createSky, daybreak, overcast, SKIES, type Sky, SUN } from './sky'
+import { aimSun, applySky, createSky, daybreak, overcast, SKIES, type Sky, skyOf, SUN } from './sky'
 import { Trainer } from './trainer'
+import type { Bench } from './trainer-types'
+import { Storm } from './weather'
 import { createTiles, tilesEnabled } from './tiles'
 import { churchWorld } from './world/church'
 import { buildFountain } from './world/fountain'
@@ -40,6 +42,8 @@ export interface Hooks { progress(p: number, label: string): void; lock(locked: 
 export const START: P2 = churchWorld(1.5, 50), START_YAW = Math.atan2(0.347, 0.938), START_PITCH = 0.17
 /** `share` of the picture's width and height that is really drawn; the rest comes from the last frames. */
 const PROFILE = { low: { ratio: 0.8, shadow: 2048, half: 95, share: 1 }, medium: { ratio: 1, shadow: 4096, half: 140, share: 0.6 }, high: { ratio: 1.25, shadow: 8192, half: 190, share: 0.7 } }
+/** Where the trainer times the picture: a place, a direction and a tilt. */
+const BENCH: [string, P2, number, number][] = [['Nagytemplom', START, START_YAW, 0.1], ['Piac utca, észak', [35, -120], 0.17, 0.02], ['Piac utca, dél', [30, -20], Math.PI + 0.17, 0.02], ['Hatvan utca', [-120, 5], -1.2, 0.02], ['Csapó utca', [60, -70], -1.3, 0.02], ['Kossuth utca', [215, -255], 1.3, 0]]
 const frame = () => new Promise<void>((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); r() }) })
 
 export class Simulator {
@@ -54,21 +58,45 @@ export class Simulator {
     host.appendChild(r.domElement); this.scene.fog = new THREE.FogExp2('#b9c9d8', 0.00125); this.scene.environmentIntensity = 1.35
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host)
     const lock = () => { if (this.locked()) this.drag = false; this.changed() }, esc = (e: KeyboardEvent) => { if (this.intro && !e.repeat) this.skipIntro(); if (e.code === 'Escape' && this.drag) this.setDrag(false) }
-    const use = (e: KeyboardEvent) => { if (this.demo || this.intro) return; if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact(); if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && this.active() && this.player?.enabled && !this.player.action('KeyV')) { if (this.driving) this.chase.cycle(); else this.trainer.cycle() } }, hide = () => this.audio.hidden(document.hidden || this.resting)
-    document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); document.addEventListener('visibilitychange', hide); const skip = () => this.skipIntro(); host.addEventListener('pointerdown', skip); this.cleanup.push(() => host.removeEventListener('pointerdown', skip))
-    this.cleanup.push(() => { document.removeEventListener('pointerlockchange', lock); window.removeEventListener('keydown', esc); window.removeEventListener('keydown', use); document.removeEventListener('visibilitychange', hide) })
+    const use = (e: KeyboardEvent) => { if (this.demo || this.intro) return; if (!e.repeat && this.active() && this.player?.enabled && this.player.action(e.code) === 'interact') this.interact(); if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && this.active() && !this.player?.action('KeyG')) { this.limpKey = true; this.tumble(false) } if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && this.active() && this.player?.enabled && !this.player.action('KeyV')) { if (this.driving) this.chase.cycle(); else this.trainer.cycle() } }, let_go = (e: KeyboardEvent) => { if (e.code === 'KeyG') this.limpKey = false }, hide = () => this.audio.hidden(document.hidden || this.resting)
+    const fail = (e: ErrorEvent | PromiseRejectionEvent) => { this.faults.push(`${new Date().toLocaleTimeString('hu')} ${'reason' in e ? String((e.reason as Error)?.message ?? e.reason) : `${e.message} (${e.filename.split('/').pop()}:${e.lineno})`}`); if (this.faults.length > 8) this.faults.shift() }; window.addEventListener('error', fail); window.addEventListener('unhandledrejection', fail); this.cleanup.push(() => { window.removeEventListener('error', fail); window.removeEventListener('unhandledrejection', fail) })
+    document.addEventListener('pointerlockchange', lock); window.addEventListener('keydown', esc); window.addEventListener('keydown', use); window.addEventListener('keyup', let_go); document.addEventListener('visibilitychange', hide); const skip = () => this.skipIntro(); host.addEventListener('pointerdown', skip); this.cleanup.push(() => host.removeEventListener('pointerdown', skip))
+    this.cleanup.push(() => { document.removeEventListener('pointerlockchange', lock); window.removeEventListener('keydown', esc); window.removeEventListener('keydown', use); window.removeEventListener('keyup', let_go); document.removeEventListener('visibilitychange', hide) })
   }
   locked = () => document.pointerLockElement === this.host
   /** Fallback where the browser refuses pointer lock (embedded views): look around by dragging. */
   private drag = false
   active = () => this.locked() || this.drag
   setDrag(on: boolean) { this.drag = on; this.host.style.cursor = on ? 'grab' : ''; this.changed() }
-  private changed() { if (!this.active()) this.player?.release(); if (this.player?.enabled) this.audio.pause(!this.active()); this.hooks.lock(this.active()) }
+  private changed() { if (!this.active()) { this.player?.release(); this.limpKey = false } if (this.player?.enabled) this.audio.pause(!this.active()); this.hooks.lock(this.active()) }
   car!: Car; private wagon?: CarModel; private chase!: Chase; driving = false
   /** Where the car waits: on the square, a few steps from the starting point, pointing at the open street. */
   private park() { this.car.place(...this.lot); this.world.movers = this.car.rings() }
   private lot: [P2, number] = [[0, 0], 0]
   private findLot() { const f = (u: number, d: number) => churchWorld(u, d), open = ([x, y]: P2, a: number) => Array.from({ length: 12 }, (_, i) => i * 2 + 2).every((k) => this.car.fits([x - Math.sin(a) * k, y + Math.cos(a) * k], a)); for (const [u, d] of [[-5, 41], [-6.5, 42], [-8, 43], [-7, 45], [-9, 40], [11, 43], [12, 46], [-8, 50], [12, 52]] as const) for (const t of [2.5, 2.2, 2.8, 1.9, -2.5, Math.PI, 1.5, 1.2, 0.8, 0.5, -0.5]) if (open(f(u, d), START_YAW + t) && this.city.tracks.every((l) => l.every((p, i) => !i || segDist(...f(u, d), l[i - 1], p)[0] > 3.2)) && this.car.fits(f(u, d), START_YAW + t)) { this.lot = [f(u, d), START_YAW + t]; return } const p = this.world.nearestFree(START, 2.6); this.lot = [p ?? START, START_YAW] }
+  private faults: string[] = []
+  /** Trainer: the car comes to the player, or the player sits down in it. */
+  fetchCar(sit: boolean) {
+    if (this.driving) return sit; const P = this.player, W = this.world, movers = W.movers; W.movers = []; let to: [P2, number] | undefined; const near = this.car.distance(P.pos) < 1.35
+    for (const d of [5, 4, 6.5, 8, 10, 13]) for (let i = 0; i < 16 && !to; i++) { const a = P.yaw + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 8), p: P2 = [P.pos[0] - Math.sin(a) * d, P.pos[1] + Math.cos(a) * d]; if (W.inBuilding(...p)) continue; for (const t of [Math.PI / 2, 0, Math.PI / 4, -Math.PI / 4]) if (this.car.fits(p, P.yaw + t)) { to = [p, P.yaw + t]; break } }
+    if (to && !(sit && near)) this.car.place(...to); W.movers = to ? this.car.rings() : movers; if (!to && !(sit && near)) return false; if (sit) { P.standUp(); this.board() } this.redraw(); return true
+  }
+  /** The body goes limp: from a key, after a deep fall, or thrown out of the car. */
+  private fall(to: THREE.Vector3, whirl: number) {
+    const P = this.player, W = this.world, movers = W.movers; if (!this.body) return; W.movers = []; const d = this.body.collapse(W); W.movers = movers; P.drop(); d.car = this.car; d.launch(to, whirl, 0.35); if (to.length() < 1.5) d.buckle(Math.random() * 7); this.hooks.card(null)
+  }
+  tumble(thrown: boolean) {
+    const P = this.player, s = Math.sin(P.yaw), c = Math.cos(P.yaw); if (!this.body || this.demo || this.intro || this.driving || !P.enabled || P.frozen || P.cheat.fly || P.limp || P.rise > 0 || P.sit > 0.05 || P.gait === 'vault') return false
+    if (thrown) this.fall(new THREE.Vector3(-s * 9, 8, -c * 9), 0.5); else this.fall(new THREE.Vector3(P.vel.x, P.vz, -P.vel.y), 0.45); return true
+  }
+  private limpKey = false; private thud = 0; /** Speed of a landing or a crash that the body does not survive on its feet. */ private smash?: { land?: number; car?: number }
+  /** Before the player moves: the fallen body, and the falls that the last frame caused. */
+  private limp(dt: number) {
+    const P = this.player, d = this.body?.doll; this.thud -= dt; if (this.smash?.car && this.driving) { const c = this.car, u = this.smash.car, s = Math.sin(c.yaw), k = Math.cos(c.yaw); this.alight(false); P.place(c.at(0.9, 0), c.yaw, -0.12); P.feet = P.level = c.level + 0.4; this.body!.update(P, 0); this.fall(new THREE.Vector3(-s * u * 0.6, 1.4, -k * u * 0.6), 0.35); this.smash = undefined; return } this.smash = undefined
+    if (!P.limp || !d || dt <= 0) return; if (P.cheat.fly) { P.limp = false; return } const W = this.world, movers = W.movers; W.movers = []; d.wet = shared.wet.value; d.update(dt, 11 * P.cheat.gravity); W.movers = movers
+    const m = d.middle, p: P2 = [m.x, -m.z]; P.lie(p, Math.max(this.ground(...p), m.y - 0.9)); if (d.hit > 1.6 && this.thud <= 0) { this.thud = 0.16; this.audio.land(this.mask.at(...p), Math.min(6, d.hit)) } if (d.done && !this.limpKey) P.getUp()
+  }
+  motor(m: { power: number; grip: number; nitro: boolean }) { this.car.cheat = { power: m.power, grip: m.grip, nitro: m.nitro } }
   private race = () => this.game.mode === 'count' || this.game.mode === 'run'
   private byCar() { const P = this.player; return !P.cheat.fly && !P.seat && !this.race() && P.grounded && this.car.distance(P.pos) < 1.35 }
   board() { const P = this.player; this.driving = true; this.world.movers = []; P.vel.set(0, 0); P.place(this.car.pos, this.car.yaw, -0.1); P.riding = true; P.idle = 9; this.chase.reset(); this.wagon?.layers(true); this.me.size(3); this.hooks.card(null); this.promptId = '?'; this.redraw() }
@@ -86,7 +114,7 @@ export class Simulator {
     } else if (c.speed) c.update(COAST, dt)
   }
   /** E key: does what the prompt on screen offers. */
-  interact() { const p = this.player; if (p.cheat.fly) return; if (this.driving) { if (this.car.speed < 2.5) this.alight(); return } if (this.byCar()) { this.board(); return } if (p.seat) { p.standUp(); return } const t = this.actions?.find(p.pos, p.yaw) && this.actions.current; if (!t) return; const c = t.run(); this.hooks.card(c ?? null) }
+  interact() { const p = this.player; if (p.cheat.fly || p.limp || p.rise > 0) return; if (this.driving) { if (this.car.speed < 2.5) this.alight(); return } if (this.byCar()) { this.board(); return } if (p.seat) { p.standUp(); return } const t = this.actions?.find(p.pos, p.yaw) && this.actions.current; if (!t) return; const c = t.run(); this.hooks.card(c ?? null) }
   /** Back to the starting point without loading the city again. */
   restart() { if (this.game.mode !== 'free') this.game.leave(); this.home() }
   /** Puts the player on the start line of a timed run and begins the countdown. */
@@ -111,21 +139,27 @@ export class Simulator {
   /** The city's shadow is drawn again with the next frame. */ redraw() { this.shadowAt.set(1e9, 0, 0); this.temporal?.cut() }
   private dome!: THREE.Mesh; /** Always in the scene, so that nightfall needs no new shaders. */ private hemi = new THREE.HemisphereLight('#4f7dff', '#26304a', 0)
   /** Time of day and haze, for the trainer. */
-  sky(k: Sky, fog: number) { k = overcast(k, shared.rain.value)
-    const moved = Math.abs(this.sunAt[0] - k.az) + Math.abs(this.sunAt[1] - k.el) > 0.01; this.sunAt = [k.az, k.el]; aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = k.exposure; shared.glow.value = k.glow; shared.flood.value = k.flood; shared.lamps.value = k.lamps; this.hemi.intensity = k.hemi
+  sky(k: Sky, fog: number) { k = overcast(k, shared.rain.value, this.cover)
+    const moved = Math.abs(this.sunAt[0] - k.az) + Math.abs(this.sunAt[1] - k.el) > 0.01; this.sunAt = [k.az, k.el]; aimSun(k.az, k.el); applySky(this.dome, k); this.sun.color.set(k.color); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env; this.renderer.toneMappingExposure = this.base.exposure = k.exposure; this.base.hemi = k.hemi; this.base.gain = k.gain; shared.glow.value = k.glow; shared.flood.value = k.flood; shared.lamps.value = k.lamps; this.hemi.intensity = k.hemi
     const f = this.scene.fog as THREE.FogExp2; f.color.set(k.fog); f.density = k.density * fog; this.look.mist = k.mist * fog; this.look.haze.set(k.fog).multiplyScalar(0.07 * k.env); const G = this.look.grade!; for (const [c, h] of [[G.lo, k.lo], [G.hi, k.hi]] as const) c.set(h).convertLinearToSRGB(); G.contrast = k.contrast; G.rich = k.rich
-    if (this.air) { this.air.light.set(k.fog).multiplyScalar(0.55 * k.env + 0.25 * k.hemi).add(this.pour0.set(k.color).multiplyScalar(0.11 * k.sun)).add(this.pour0.set('#ffb060').multiplyScalar(0.07 * k.lamps)); const L = this.air.light; L.lerp(this.pour0.setScalar(L.r * 0.3 + L.g * 0.6 + L.b * 0.1), 0.6); this.rainfall!.tint.set(k.fog).convertLinearToSRGB().lerp(this.pour0.set('#ffffff'), 0.32).multiplyScalar(0.55 + 0.45 * Math.min(1, k.env * 1.4)).lerp(this.pour0.set('#b89f80').convertLinearToSRGB(), 0.4 * k.lamps) } if (moved) this.redraw()
+    if (this.air) { this.air.light.set(k.fog).multiplyScalar(0.55 * k.env + 0.25 * k.hemi).add(this.pour0.set(k.color).multiplyScalar(0.11 * k.sun)).add(this.pour0.set('#ffb060').multiplyScalar(0.07 * k.lamps)); const L = this.air.light; L.lerp(this.pour0.setScalar(L.r * 0.3 + L.g * 0.6 + L.b * 0.1), 0.6); this.rainfall!.tint.set(k.fog).convertLinearToSRGB().lerp(this.pour0.set('#ffffff'), 0.32).multiplyScalar(0.55 + 0.45 * Math.min(1, k.env * 1.4)).lerp(this.pour0.set('#b89f80').convertLinearToSRGB(), 0.4 * k.lamps) } if (moved) { if (this.trainer?.state.flow) this.creep = true; else this.redraw() }
   }
-  private air?: Air; private rainfall?: Rain; private pour0 = new THREE.Color(); private rainTo = 0; private wind: [number, number] = [1.1, 0.5]; private gas = 0
+  /** The sun moves on slowly: the shadow is renewed in the background, not at once. */ private creep = false; private base = { exposure: 1, hemi: 0, gain: 1 }; private lit = new THREE.Vector3()
+  private air?: Air; private rainfall?: Rain; private pour0 = new THREE.Color(); private rainTo = 0; private cover = 0; private coverTo = 0; private blow = 1; private storm = new Storm((d, near) => this.audio.thunder(d, near)); private wind: [number, number] = [1.1, 0.5]; private gas = 0
   /** Falling rain, for the trainer. Clouds, drops and puddles come and go within a few seconds. */ pour(k: number) { this.rainTo = k }
-  private shower(dt: number) { const r = shared.rain; if (r.value !== this.rainTo) { const d = this.rainTo - r.value, s = dt / 3.5; r.value = Math.abs(d) <= s ? this.rainTo : r.value + Math.sign(d) * s; this.day(this.dawn); this.rain() } if (!this.resting) this.audio.rain(r.value) }
+  weather(clouds: number, wind: number) { this.coverTo = clouds; this.blow = wind }
+  bolt() { this.storm.bolt() }
+  private shower(dt: number) {
+    const r = shared.rain, s = dt / 3.5, to = (a: number, b: number) => (Math.abs(b - a) <= s ? b : a + Math.sign(b - a) * s); if (r.value !== this.rainTo || this.cover !== this.coverTo) { r.value = to(r.value, this.rainTo); this.cover = to(this.cover, this.coverTo); this.day(this.dawn); this.rain() }
+    shared.gust.value += (0.25 + 0.75 * this.blow - shared.gust.value) * (1 - Math.exp(-dt)); this.audio.gale = this.blow; let f = this.storm.update(dt, this.trainer.state.storm); if (f && this.still()) f = 0; const B = this.base; this.renderer.toneMappingExposure = B.exposure * (1 + 0.35 * f); this.hemi.intensity = B.hemi + 1.5 * f; (this.dome.material as THREE.ShaderMaterial).uniforms.gain.value = B.gain * (1 + 1.6 * f); if (!this.resting) this.audio.rain(r.value)
+  }
   /** Wet ground, for the trainer. */ rain(k = this.damp) { this.damp = k; const w = Math.max(k, Math.min(1, shared.rain.value * 3) * (0.85 + 0.35 * shared.rain.value)); shared.wet.value = this.settings.quality === 'low' ? w * 0.8 : w } private damp = 1 // without the mirror large wet areas would only look like pale fog
   /** Texels of the sun's shadow per metre. */ private grain = 20; private turn = 0
   private mirror?: Mirror; private look: Look = { mist: 0, steps: 0, sun: this.sun, dir: SUN, haze: new THREE.Color(), blur: 0, bloom: 0, grade: { lo: new THREE.Color(), hi: new THREE.Color(), contrast: 0, rich: 1 } }
   private sunAt = [SKIES.golden.az, SKIES.golden.el]
   /** Ends the menu's blue hour within the given seconds. */
   private breakDay(s: number) { if (this.dawn < 1) { if (s > 0) this.dawning = 1 / s; else this.day(1) } }
-  private day(k: number) { const T = this.trainer.state; this.dawn = k; if (k >= 1) this.dawning = 0; this.sky(k >= 1 ? SKIES[T.sky] : daybreak(SKIES[T.sky], k), T.fog) }
+  private day(k: number) { const T = this.trainer.state; this.dawn = k; if (k >= 1) this.dawning = 0; const S = skyOf(T); this.sky(k >= 1 ? S : daybreak(S, k), T.fog) }
   /** What the trainer switches on and off. Shadows are faded instead of removed, so no shader has to be compiled again. */
   layer(k: 'houses' | 'trees' | 'birds' | 'shadows' | 'detail', on: boolean) {
     if (k === 'houses') { this.town.houses.visible = on; this.veg.refresh() } else if (k === 'trees') this.veg.group.visible = on; else if (k === 'birds') this.birds.group.visible = on; else if (k === 'shadows') this.sun.shadow.intensity = this.me.light.shadow.intensity = +on; else { this.town.full = on; this.town.refresh() } this.redraw()
@@ -159,8 +193,8 @@ export class Simulator {
     for (const [set, h] of [[c.fences, 1.4], [c.hedges, 1.12]] as const) for (const l of set) for (let i = 0; i + 1 < l.length; i++) if (Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) < 90) W.addBarrier([l[i], l[i + 1]], h)
     for (const [x, y, a] of c.furniture.bench) { const u = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)], w = [Math.sin(a + Math.PI / 2), -Math.cos(a + Math.PI / 2)]; W.addPolygon([[-0.9, -0.2], [0.9, -0.2], [0.9, 0.3], [-0.9, 0.3]].map(([k, o]) => [x + u[0] * k + w[0] * o, y + u[1] * k + w[1] * o] as P2), 0.47) }
     for (const s of this.veg.trunks) W.addDisc(s.x, s.y, s.r); for (const u of [2.65, 7.85, 13.15, 15.72, 21.9]) for (const k of [-1, 1]) W.addDisc(...churchWorld(k * u, 0.1), 1)
-    W.bounds = { ...BOUNDS }; this.car = new Car(W, this.ground); this.car.onHit = (v) => this.audio.crash(v); this.chase = new Chase(W, this.ground); this.findLot(); this.park(); this.nav = new Navigator((this.gps = new Gps(c)))
-    this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.demo || this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => this.demo || this.audio.land(this.mask.at(...this.player.pos), v); this.player.onJump = () => this.demo || this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
+    W.bounds = { ...BOUNDS }; this.car = new Car(W, this.ground); this.car.onHit = (v) => { this.audio.crash(v); if (v > 15 && this.driving && this.trainer.state.ragdoll) this.smash = { car: Math.abs(this.car.u) } }; this.chase = new Chase(W, this.ground); this.findLot(); this.park(); this.nav = new Navigator((this.gps = new Gps(c)))
+    this.player = new Player(this.camera, W, this.ground, () => this.settings, this.active, (e) => this.locked() || (this.drag && (e.buttons & 1) === 1 && e.target instanceof HTMLCanvasElement)); this.player.onStep = (g, l) => this.demo || this.audio.step(this.mask.at(...this.player.pos), g, l); this.player.onLand = (v) => { if (this.demo) return; this.audio.land(this.mask.at(...this.player.pos), v); if (v > 9 && this.trainer.state.ragdoll) this.smash = { land: v } }; this.player.onJump = () => this.demo || this.audio.jump(this.mask.at(...this.player.pos)); this.player.place(START, START_YAW, START_PITCH)
     this.game = new Game(landmarks(c, churchWorld(0, 6)), loadProgress(), this.hooks.game, (e) => { if (e.type === 'go') this.player.frozen = false; this.hooks.event(e) }); this.hooks.game(this.game.view()); this.player.onSlide = (on) => { if (on && !this.demo) this.hooks.event({ type: 'slide' }) }; this.player.onVault = () => { if (this.demo) return; this.audio.jump(this.mask.at(...this.player.pos)); this.hooks.event({ type: 'vault' }) }; this.scene.add(this.gates.group)
     shared.rain.value = 0; shared.lampT.value = lampMap(town.lamps, openWalls(wb)); this.air = new Air(c, town.lamps, this.ground, (x, y) => !W.inBuilding(x, y)); this.rainfall = new Rain(); for (const g of [this.veg.group, this.wagon?.group, this.body?.group]) g?.traverse((o) => { const m = (o as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) lampLit(q) }); this.look.air = this.air
     this.trainer = new Trainer({ player: this.player, game: this.game, world: W, ground: this.ground, scene: this.scene, church: c.church, stage: this })
@@ -232,22 +266,38 @@ export class Simulator {
   }
   skipIntro() { if (this.intro && this.intro.fly.t > 0.4) this.intro.fly.t = ARRIVAL.end }
   private walk = 0; private walked = 0
-  private render(dt: number) { dt *= this.trainer.state.time; this.time += dt; this.tick(dt); this.draw(dt) }
+  private render(dt: number) { const T = this.trainer.state; dt *= T.time; if (!T.frozen) this.time += dt; this.trainer.flow(dt); this.tick(dt); this.draw(dt) }
+  private worst = 0; private longest = 0
+  get perf() { return { worst: this.worst, share: this.temporal ? PROFILE[this.settings.quality].share * this.pace.scale : this.scale } }
+  system() {
+    const g = this.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), b = this.renderer.getDrawingBufferSize(new THREE.Vector2()), N = { low: 'alacsony', medium: 'közepes', high: 'magas' }
+    return [`Minőség: ${N[this.settings.quality]}, kép ${b.x}×${b.y}, elmosódás ${this.settings.blur}`, `Autó: ${this.driving ? `vezeted, ${Math.round(this.car.kmh)} km/h` : 'áll'}`, `Videokártya: ${e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'ismeretlen'}`, `Böngésző: ${navigator.userAgent}`, `Hibák: ${this.faults.length ? '' : 'nem volt'}`, ...this.faults.map((f) => `  ${f}`)]
+  }
+  /** Times the picture at fixed places. Reading one pixel back makes the processor wait until the graphics card has really finished. */
+  async bench() {
+    cancelAnimationFrame(this.raf); this.raf = 0; const P = this.player, g = this.renderer.getContext(), px = new Uint8Array(4), sync = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px), out: Bench[] = [], on = P.enabled; this.pace.reset(); this.share(); P.enabled = false
+    try {
+      for (const [name, p, yaw, pitch] of BENCH) {
+        P.place(p, yaw, pitch); this.moved(); for (let i = 0; i < 24; i++) this.render(0.016); sync(); await frame(); if (this.disposed) return out; this.render(0.016); sync()
+        let sum = 0, worst = 0, n = 0; while (n < 40 && sum < 1500) { const t = performance.now(); this.render(0.016); sync(); const d = performance.now() - t; sum += d; worst = Math.max(worst, d); n++ } const r = this.renderer.info.render; out.push({ name, ms: sum / n, worst, calls: r.calls, triangles: r.triangles }); await frame(); if (this.disposed) return out
+      } return out
+    } finally { P.enabled = on; if (!this.disposed && !this.resting) this.start() }
+  }
   private draw(dt: number) { this.renderer.info.reset(); this.turn = (this.turn + 0.618034) % 1; this.sun.shadow.radius = this.grain + (this.temporal ? this.turn * 0.98 : 0); this.camera.updateMatrixWorld()
-    const M = this.mirror, h = this.ground(...this.player.pos), on = !!M?.seen(this.camera, h); const again = on && M!.due(this.camera); if (again) M!.aim(this.camera, h, dt * 2); if (on) shared.mirrorK.value = 1; else M?.off(); const eye = this.camera.position; this.horizon.off = !this.town.houses.visible; this.horizon.see(eye.x, -eye.z, eye.y, on ? M!.level : h); this.town.select(this.camera, again ? M!.camera : undefined); this.veg.cull(this.camera, on ? M!.camera : undefined); if (again) { this.body?.whole(true); M!.render(this.renderer, this.scene); this.body?.whole(false) }
-    this.look.blur = this.settings.blur * (this.driving ? 1 : 0.4); this.look.bloom = this.driving || SKIES[this.trainer.state.sky].glow > 0 || this.dawn < 1 ? 0.09 : 0; const box = this.wagon?.track(); this.look.mover = this.driving ? box : undefined
+    const M = this.mirror, h = this.ground(...this.player.pos), on = this.trainer.state.mirror && !!M?.seen(this.camera, h); const T = this.trainer.state, again = on && M!.due(this.camera); if (again) M!.aim(this.camera, h, dt * 2); if (on) shared.mirrorK.value = 1; else M?.off(); const eye = this.camera.position; this.horizon.off = !this.town.houses.visible || !T.cull; this.horizon.see(eye.x, -eye.z, eye.y, on ? M!.level : h); this.town.select(this.camera, again ? M!.camera : undefined); this.veg.cull(this.camera, on ? M!.camera : undefined); if (again) { this.body?.whole(true); M!.render(this.renderer, this.scene); this.body?.whole(false) }
+    this.look.blur = this.settings.blur * (this.driving ? 1 : 0.4); this.look.bloom = T.bloom && (this.driving || shared.glow.value > 0 || this.dawn < 1) ? 0.09 : 0; const box = this.wagon?.track(); this.look.mover = this.driving ? box : undefined
     shared.beam.value = +this.driving; if (this.driving && box) shared.beamM.value.copy(box.now).invert()
     if (this.temporal) this.temporal.render(this.renderer, this.camera, dt, this.look); else { this.renderer.render(this.scene, this.camera); this.air?.draw(this.renderer, this.camera, null) }
-    this.rainfall?.draw(this.renderer, this.camera, this.temporal?.depth ?? null, dt, this.wind) }
+    this.rainfall?.draw(this.renderer, this.camera, this.temporal?.depth ?? null, T.frozen ? 0 : dt, this.wind) }
   private tick(dt: number) {
-    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); this.drive(held ? 0 : dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.guide(); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
+    shared.time.value = this.time; const P = this.player, held = !this.active() && (this.game.mode === 'count' || this.game.mode === 'run'), T = this.trainer; if (this.dawning) this.day(Math.min(1, this.dawn + dt * this.dawning)); if (this.demo) this.demo.steer(dt); else if (this.active()) T.update(dt); this.drive(held ? 0 : dt); this.limp(held ? 0 : dt); P.update(held ? 0 : dt); if (P.enabled && !held && !this.demo) { this.game.update(P.pos, dt, !P.cheat.fly); this.guide(); this.walk += Math.max(0, P.distance - this.walked); this.walked = P.distance; if (this.walk > 100) { this.game.walked(this.walk); this.walk = 0 } }
     const D = this.demo; this.gates.update(this.game.route, this.game.next, this.game.mode === 'count' || this.game.mode === 'run', dt, this.time)
-    if (this.body) { this.body.update(P, dt); this.body.group.visible = T.state.body && !this.driving; this.body.face(Boolean(D || this.intro) || T.state.view !== 'first'); this.me.follow(this.driving ? this.wagon!.group.position.setY(this.car.level) : this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt); else if (this.driving) this.chase.update(this.camera, P, this.car, dt); else T.view(this.camera, dt)
+    if (this.body) { this.body.update(P, dt); if (this.smash?.land && !P.limp && P.enabled && !P.cheat.fly) { this.fall(new THREE.Vector3(P.vel.x, -this.smash.land * 0.6, -P.vel.y), 0.4); this.smash = undefined } this.body.group.visible = T.state.body && !this.driving; this.body.face(Boolean(D || this.intro) || T.outside); this.me.follow(this.driving ? this.wagon!.group.position.setY(this.car.level) : this.body.group.position) } if (this.intro) this.arrive(dt); else if (D) D.film(this.camera, dt); else if (this.driving) this.chase.update(this.camera, P, this.car, dt); else T.view(this.camera, dt)
     this.wagon?.update(this.car, this.camera.position, this.time, dt); this.shower(dt)
-    this.wind[0] = 1.1 + Math.sin(this.time * 0.21) * 0.8; this.wind[1] = 0.5 + Math.cos(this.time * 0.17) * 0.6; this.air?.update(dt, { eye: this.camera.position, car: this.car, driving: this.driving, gas: this.gas, box: this.wagon?.group.matrixWorld, haze: Math.min(1, this.settings.quality === 'low' ? 0 : shared.lamps.value * 0.55 + shared.rain.value * 0.45 + this.look.mist * 8), wind: this.wind })
+    this.wind[0] = (1.1 + Math.sin(this.time * 0.21) * 0.8) * this.blow; this.wind[1] = (0.5 + Math.cos(this.time * 0.17) * 0.6) * this.blow; this.air?.update(T.state.frozen ? 0 : dt, { eye: this.camera.position, car: this.car, driving: this.driving, gas: this.gas, box: this.wagon?.group.matrixWorld, haze: Math.min(1, this.settings.quality === 'low' ? 0 : shared.lamps.value * 0.55 + shared.rain.value * 0.45 + this.look.mist * 8), wind: this.wind })
     const fov = this.intro ? this.intro.fly.fov : D ? D.fov : this.wide + (this.driving ? this.chase.fov : P.kick) + T.state.fov; if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     const p = this.camera.position; this.updates.forEach((f) => f(this.time)); this.birds.update(this.time); this.veg.update(p); this.town.update(p)
-    const gone = Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z); if (gone > 60 || (gone > 14 && !this.shadow.busy)) { this.updateShadow(p, gone > 60); this.shadowAt.copy(p) }
+    const gone = Math.hypot(p.x - this.shadowAt.x, p.z - this.shadowAt.z); if (gone > 60 || (gone > 14 && !this.shadow.busy)) { this.updateShadow(p, gone > 60); this.shadowAt.copy(p) } else if (this.creep && !this.shadow.busy && this.lit.distanceToSquared(SUN) > 2e-5) { this.creep = false; this.lit.copy(SUN); this.updateShadow(p, false); this.shadowAt.copy(p) }
     this.renderer.shadowMap.needsUpdate = true; if (!this.resting) this.audio.update({ x: p.x, y: -p.z, h: p.y, yaw: T.state.view === 'front' && !this.intro && !this.driving ? P.yaw + Math.PI : P.yaw }, dt)
     if (D || this.intro) return
     // HUD: only what changed. A place counts once the walker has been there for a moment, so its name does not flicker at borders.
@@ -255,7 +305,7 @@ export class Simulator {
     this.placeT += dt; if (this.placeT > 0.12) {
       this.placeT = 0; const [x, y] = P.pos, n = this.placeName(x, y), b = this.world.bounds; if (n !== this.spot) { this.spot = n; this.spotFor = 0 } else this.spotFor += 0.12; if (this.shown !== this.spot && (this.spotFor > 0.9 || !this.shown)) { this.shown = this.spot; this.hooks.place(this.shown) }
       this.hooks.edge(!P.cheat.fly && (x < b.x0 + 4 || x > b.x1 - 4 || y < b.y0 + 4 || y > b.y1 - 4))
-      const q = !P.enabled || P.cheat.fly ? undefined : this.driving ? (this.car.speed < 2.5 ? { id: 'alight', verb: 'Kiszállok', name: '' } : undefined) : this.byCar() ? { id: 'board', verb: 'Beszállok', name: 'autó' } : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.game.mode === 'count' || this.game.mode === 'run' ? undefined : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
+      const q = !P.enabled || P.cheat.fly || P.gait === 'limp' ? undefined : this.driving ? (this.car.speed < 2.5 ? { id: 'alight', verb: 'Kiszállok', name: '' } : undefined) : this.byCar() ? { id: 'board', verb: 'Beszállok', name: 'autó' } : P.seat ? { id: 'stand', verb: 'Felállok', name: '' } : this.game.mode === 'count' || this.game.mode === 'run' ? undefined : this.actions?.find(P.pos, P.yaw); if ((q?.id ?? '') !== this.promptId) { this.promptId = q?.id ?? ''; this.hooks.prompt(q ?? null) }
     }
   }
   private arrive(dt: number) {
@@ -278,7 +328,7 @@ export class Simulator {
   /** Draws a smaller or larger share of the picture without starting it anew. */
   private share() { const k = PROFILE[this.settings.quality].share * this.pace.scale; shared.fine.value = k; const v = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.temporal?.setSize(v.x, v.y, k); const m = this.settings.quality === 'high' ? 0.42 : 0.3; this.mirror?.setSize(v.x * m * this.pace.scale, v.y * m * this.pace.scale) }
   private measure(dt: number) {
-    this.acc += dt; this.frames++; if (this.acc < 1) return
+    this.acc += dt; this.frames++; this.longest = Math.max(this.longest, dt * 1000); if (this.acc < 1) return; this.worst = this.longest; this.longest = 0
     const fps = this.frames / this.acc; this.acc = this.frames = 0; this.hooks.fps(fps); if (document.hidden || !document.hasFocus() || this.intro) { this.slow = 0; return } // background tabs are throttled by the browser
     if (this.temporal) { if (this.pace.tell(fps)) this.share(); return }
     this.slow = fps < 42 ? this.slow + 1 : 0; if (this.slow >= 4 && this.scale > 0.6) { this.scale = Math.max(0.6, this.scale - 0.15); this.slow = 0; this.resize() }

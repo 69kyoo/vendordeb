@@ -15,15 +15,15 @@ const WIND = `
 #else
  vec3 wo=position;
 #endif
-float ph=wo.x*.31+wo.z*.27;float amp=WINDAMP;
+float ph=wo.x*.31+wo.z*.27;float amp=(WINDAMP)*uG;
 transformed.x+=(sin(uT*1.1+ph+position.y*.12)*.6+sin(uT*2.9+position.x*1.3+ph)*.4)*amp;
 transformed.z+=(cos(uT*.9+ph*1.7+position.y*.1)*.6+sin(uT*3.3+position.z*1.1)*.4)*amp;`
 /** Leaf cards: wind sway, soft normals, light shining through the leaves. */
 function leafMaterial(map: THREE.Texture, color: string, amp: string, translucency = 0.5) {
   const m = new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 })
   m.onBeforeCompile = (s) => {
-    s.uniforms.uT = shared.time
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND.replace('WINDAMP', amp)}`)
+    s.uniforms.uT = shared.time; s.uniforms.uG = shared.gust
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT,uG;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND.replace('WINDAMP', amp)}`)
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS>0

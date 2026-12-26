@@ -6,7 +6,7 @@ import type { Card, Gait, Keys, Prompt, Status } from '../sim/types'
 import { Radar, REACH } from './Radar'
 import { MEDAL } from './Routes'
 import { useTrainer } from './Trainer'
-const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás', fly: 'Repülés', drive: 'Vezetés' }
+const GAIT: Record<Gait, string> = { idle: '', walk: 'Séta', run: 'Futás', sprint: 'Sprint', crouch: 'Guggolás', air: 'Ugrás', sit: 'Pihenés', slide: 'Csúszás', vault: 'Átugrás', fly: 'Repülés', drive: 'Vezetés', limp: '' }
 
 export function Guide({ keys: k, drag, car }: { keys: Keys; drag: boolean; car?: boolean }) {
   const K = ({ c }: { c: string }) => <kbd>{keyName(c)}</kbd>
@@ -27,6 +27,7 @@ export function Guide({ keys: k, drag, car }: { keys: Keys; drag: boolean; car?:
       <div><dt><K c={k.jump} /></dt><dd>ugrás, átugrás</dd></div>
       <div><dt><K c={k.crouch} /></dt><dd>guggolás, sprintből csúszás</dd></div>
       <div><dt><K c={k.run} /></dt><dd>séta vagy futás</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd>összeesés, nyomva tartva fekszel</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>nézetváltás</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>térkép, kattintásra útpont</dd></div>
       <div><dt><K c="KeyZ" /></dt><dd>radar mérete</dd></div>

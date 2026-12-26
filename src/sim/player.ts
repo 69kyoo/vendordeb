@@ -9,6 +9,8 @@ export const cycleLength = (v: number) => { for (let i = 1; i < GAITS.length; i+
 const SECOND: Record<string, Action> = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint', KeyC: 'crouch', ControlLeft: 'crouch', ControlRight: 'crouch' }
 /** Limits of free flight: metres from the centre of the map, and metres up. */
 export const FLY_FAR = 1200, FLY_TOP = 500
+/** Seconds it takes to get up from the ground. */
+export const RISE = 1.25
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt)
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 export interface Seat { x: number; y: number; yaw: number }
@@ -26,6 +28,7 @@ export class Player {
   /** Set by the trainer. Multipliers of the normal value, except `flySpeed` in m/s. */
   readonly cheat = { fly: false, flySpeed: 14, clip: false, breath: false, speed: 1, jump: 1, gravity: 1 }
   /** Sits in the car: the car sets the place, the player only looks around. */ riding = false; /** Seconds since the mouse last moved. */ idle = 0
+  /** Lies limp: the ragdoll sets the place, the player only looks around. */ limp = false; /** Seconds left of getting up. */ rise = 0; /** 0..1: how far the outside cameras have gone down to the body. */ flat = 0; private up: P2 = [0, 0]
   onSlide?: (on: boolean) => void; onVault?: () => void
   onStep?: (gait: Gait, left: boolean) => void; onLand?: (speed: number) => void; onJump?: () => void
   private held = new Set<string>(); private off: (() => void)[] = []; private lookYaw = 0; private lookPitch = 0; private dipV = 0; private wantJump = 0; private lag = new THREE.Vector2(); private sway = new THREE.Vector3(); private stand: P2 = [0, 0]; private fov = 0; private bobA = 0
@@ -50,7 +53,7 @@ export class Player {
   /** Test and tour helper: holds or lets go of an action as if its key was pressed. */
   hold(a: Action, on = true) { const c = this.settings().keys[a]; if (on) { this.held.add(c); if (a === 'jump') this.wantJump = BUFFER } else this.held.delete(c) }
   place(p: P2, yaw: number, pitch = 0) {
-    this.pos = [...p]; this.yaw = this.lookYaw = yaw; this.pitch = this.lookPitch = pitch; this.feet = this.level = this.ground(...p); this.vel.set(0, 0); this.vz = 0; this.grounded = true; this.seat = this.hop = undefined; this.riding = false; this.stopSlide(); this.slide = this.lean = 0; this.lastYaw = yaw; this.sit = this.dip = this.dipV = this.airTime = 0; this.lag.set(0, 0); this.apply(0)
+    this.pos = [...p]; this.yaw = this.lookYaw = yaw; this.pitch = this.lookPitch = pitch; this.feet = this.level = this.ground(...p); this.vel.set(0, 0); this.vz = 0; this.grounded = true; this.seat = this.hop = undefined; this.riding = false; this.limp = false; this.rise = this.flat = 0; this.stopSlide(); this.slide = this.lean = 0; this.lastYaw = yaw; this.sit = this.dip = this.dipV = this.airTime = 0; this.lag.set(0, 0); this.apply(0)
   }
   reset() { this.stamina = 1; this.tired = false; this.running = true; this.crouch = 0; this.distance = 0 }
   /** Turns the head without moving. */ look(yaw: number, pitch: number) { this.lookYaw = this.yaw + wrap(yaw - this.yaw); this.lookPitch = Math.max(-1.48, Math.min(1.48, pitch)) }
@@ -67,14 +70,21 @@ export class Player {
   }
   sitOn(s: Seat) { if (this.seat) return; this.stand = [...this.pos]; this.seat = s; this.vel.set(0, 0); this.lookYaw = this.yaw + wrap(s.yaw - this.yaw); this.lookPitch = Math.min(0.1, Math.max(-0.1, this.lookPitch)) }
   standUp() { this.seat = undefined }
+  /** Every movement ends and the body falls. */
+  drop() { this.seat = this.hop = undefined; this.stopSlide(); this.sit = this.vz = this.airTime = this.rise = 0; this.grounded = this.limp = true; this.vel.set(0, 0); this.wantJump = 0 }
+  /** Lies at this point (metres on the map, height of the soles). */
+  lie(p: P2, feet: number) { this.pos = p; this.feet = this.level = feet }
+  /** Stands up again, at the closest place with room for it. */
+  getUp() { this.up = this.world.nearestFree(this.pos, RADIUS, 12) ?? [...this.pos]; this.limp = false; this.rise = RISE; this.feet = this.ground(...this.up); this.crouch = 1 }
   get speed() { return this.vel.length() }
   get gait(): Gait {
-    if (this.cheat.fly) return 'fly'; if (this.riding) return 'drive'
+    if (this.cheat.fly) return 'fly'; if (this.riding) return 'drive'; if (this.limp || this.rise > 0) return 'limp'
     if (this.seat) return 'sit'; if (this.hop) return 'vault'; if (this.sliding) return 'slide'; if (!this.grounded && this.airTime > 0.12) return 'air'
     const v = this.speed; if (this.crouch > 0.5) return 'crouch'; return v < 0.25 ? 'idle' : v < (WALK + RUN) / 2 ? 'walk' : v < (RUN + SPRINT) / 2 ? 'run' : 'sprint'
   }
   update(dt: number) {
     if (dt <= 0) { this.apply(0); return } this.idle += dt; if (this.riding) { this.wantJump = 0; this.level = this.feet; this.stamina = Math.min(1, this.stamina + dt / 7); this.apply(dt); return }
+    this.flat += ((this.limp || this.rise > RISE * 0.4 ? 1 : 0) - this.flat) * damp(this.limp ? 5 : 3.5, dt); if (this.limp) { this.wantJump = 0; this.stamina = Math.min(1, this.stamina + dt / 7); this.crouch += (1 - this.crouch) * damp(6, dt); this.apply(dt); return }
     const n = Math.max(1, Math.ceil(dt * 75)); for (let i = 0; i < n; i++) this.step(dt / n)
     this.apply(dt)
   }
@@ -86,7 +96,8 @@ export class Player {
     if (k >= 1) { this.hop = undefined; this.feet = h.z1; this.vz = 0; this.grounded = true; this.airTime = 0; this.dipV += 0.9; const l = Math.hypot(h.to[0] - h.from[0], h.to[1] - h.from[1]) || 1; this.vel.set(((h.to[0] - h.from[0]) / l) * h.v, ((h.to[1] - h.from[1]) / l) * h.v); this.onLand?.(2.4) }
   }
   private step(dt: number) {
-    const C = this.cheat; if (C.fly) { this.flying(dt); return }
+    const C = this.cheat; if (C.fly) { this.rise = 0; this.flying(dt); return }
+    if (this.rise > 0) { this.rise = Math.max(0, this.rise - dt); const e = damp(6, dt), done = this.rise <= 0; this.pos = done ? [...this.up] : [this.pos[0] + (this.up[0] - this.pos[0]) * e, this.pos[1] + (this.up[1] - this.pos[1]) * e]; this.level += (this.feet - this.level) * damp(10, dt); this.crouch += ((this.rise > RISE * 0.45 ? 1 : 0) - this.crouch) * damp(7, dt); this.wantJump = 0; this.vel.set(0, 0); this.dipStep(dt); return }
     this.slide += ((this.sliding ? 1 : 0) - this.slide) * damp(11, dt); this.slideWait = Math.max(0, this.slideWait - dt)
     if (this.hop) { this.vaulting(dt); this.dipStep(dt); return }
     const free = this.enabled && !this.seat && !this.frozen, on = (a: Action) => free && this.down(a), W = this.world

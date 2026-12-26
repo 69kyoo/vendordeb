@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { MIRROR_LAYER } from './mirror'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { GAITS, cycleLength, type Player } from './player'
+import { GAITS, RISE, cycleLength, type Player } from './player'
+import { JOINTS, Ragdoll, type Frame } from './ragdoll'
+import type { CollisionWorld } from './collision'
 import { BODY_LAYER } from './shadow'
 const CLIPS = ['idle', 'walk', 'jog', 'run', 'sprint', 'sit'] as const
 type Clip = (typeof CLIPS)[number]
@@ -10,6 +12,10 @@ const Y = new THREE.Vector3(0, 1, 0)
 const v = () => new THREE.Vector3(), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 /** Index ranges of the head mesh: skin (0) and the hair cards with cut-out edges (1), in the order the original material groups were exported by tools/body.html. */
 const HEAD: [start: number, count: number, material: number][] = [[0, 9060, 0], [9060, 708, 1], [9768, 180, 0]]
+/** The bone at each point of the ragdoll. */
+const BONE = ['Spine1', 'Neck', 'Head', ...['L', 'R'].flatMap((s) => ['UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0'].map((n) => `${s}_${n}`))]
+/** Bones that the ragdoll turns, parents first, and the direction each one follows. */
+interface Part { b: THREE.Bone; f0: THREE.Quaternion; q0: THREE.Quaternion; now: (d: Ragdoll) => [dir: THREE.Vector3, side: THREE.Vector3] }
 interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone; lift: number; side: number }
 /**
  * The walker's own body: a rigged, motion-captured character (Microsoft Rocketbox, MIT).
@@ -20,11 +26,12 @@ export class Body {
   private bones: Record<string, THREE.Bone> = {}; private legs: Leg[] = []; private yaw = NaN; private hip = 0; private shift = new THREE.Vector2(); private air = 0; private t = 0; private turning = false
   private shown = true; private wanted = false; private fly = 0; private leanF = 0; private leanS = 0
   /** The recorded pose of every bone, before anything was solved on top of it. */ private pose: { b: THREE.Bone; p: THREE.Vector3; q: THREE.Quaternion }[] = []; private rest = new THREE.Quaternion(); private look = new THREE.Quaternion()
+  /** The fallen body, and the pose it had when it began to get up. */ doll?: Ragdoll; private parts: Part[] = []; private stand: THREE.Vector3[]; private hipGap = v(); private lain?: { p: THREE.Vector3; q: THREE.Quaternion; l: THREE.Quaternion[] }
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private tmp = [v(), v(), v(), v(), v(), v(), v(), v()]
   private constructor(scene: THREE.Group, clips: THREE.AnimationClip[], readonly materials: THREE.Material[], private head: { mesh: THREE.SkinnedMesh; ghost: THREE.Material; real: THREE.Material[] }, private ground: (x: number, y: number) => number) {
     const inner = scene; inner.scale.setScalar(0.01); this.group.add(inner); this.group.rotation.order = 'YXZ'
     inner.traverse((o) => { if ((o as THREE.Bone).isBone) this.bones[o.name.replace('Bip01_', '')] = o as THREE.Bone })
-    this.group.updateMatrixWorld(true); this.bones.Head.getWorldQuaternion(this.rest); for (const b of Object.values(this.bones)) this.pose.push({ b, p: b.position.clone(), q: b.quaternion.clone() })
+    this.group.updateMatrixWorld(true); this.bones.Head.getWorldQuaternion(this.rest); this.stand = this.joints(); for (const b of Object.values(this.bones)) this.pose.push({ b, p: b.position.clone(), q: b.quaternion.clone() })
     this.mixer = new THREE.AnimationMixer(inner); for (const n of CLIPS) { const a = (this.act[n] = this.mixer.clipAction(clips.find((c) => c.name === n)!)); a.timeScale = 0; a.enabled = true; a.setEffectiveWeight(n === 'idle' ? 1 : 0); a.play() }
     for (const [s, side] of [['L', 1], ['R', -1]] as const) this.legs.push({ thigh: this.bones[`${s}_Thigh`], calf: this.bones[`${s}_Calf`], foot: this.bones[`${s}_Foot`], lift: 0, side })
   }
@@ -47,15 +54,43 @@ export class Body {
   private turn(b: THREE.Object3D, axis: THREE.Vector3, a: number) { this.q3.setFromAxisAngle(axis, a); this.world(b, this.q3) }
   private world(b: THREE.Object3D, q: THREE.Quaternion) { b.parent!.getWorldQuaternion(this.q2); this.q1.copy(this.q2).invert().multiply(q).multiply(this.q2); b.quaternion.premultiply(this.q1); b.updateMatrixWorld(true) }
   private at(b: THREE.Object3D, o: THREE.Vector3) { return o.setFromMatrixPosition(b.matrixWorld) }
+  private joints() { return JOINTS.map((_, i) => { const b = this.bones[BONE[i]], o = this.at(b, v()); return i === 2 ? o.add(this.at(this.bones.Neck, v()).sub(o).multiplyScalar(-1.5)) : o }) }
+  /** The body goes limp in the pose it has now. The caller sets it moving. */
+  collapse(world: CollisionWorld) {
+    this.group.updateMatrixWorld(true); const d = (this.doll = new Ragdoll(this.joints(), this.stand, world, this.ground)), B = this.bones, along = (a: number, b: number) => (r: Ragdoll) => v().copy(r.p[b]).sub(r.p[a]), limb = (r: Ragdoll, a: number) => v().crossVectors(r.face[a], v().copy(r.p[a + 1]).sub(r.p[a]).normalize()); this.lain = undefined; this.parts = []
+    const add = (name: string, now: Part['now']) => { const b = B[name]; this.parts.push({ b, now, f0: this.basis(...now(d), new THREE.Quaternion()).invert(), q0: b.getWorldQuaternion(new THREE.Quaternion()) }) }, trunk = (k: 'hips' | 'chest') => (r: Ragdoll): [THREE.Vector3, THREE.Vector3] => { const F: Frame = r[k]; return [v().copy(F.up), v().copy(F.left)] }
+    add('Pelvis', trunk('hips')); add('Spine1', trunk('chest')); add('Head', (r) => [along(1, 2)(r), v().copy(r.chest.left)])
+    for (const [s, n] of [['L', 3], ['R', 10]] as const) for (const [a, l] of [[n, ['UpperArm', 'Forearm']], [n + 3, ['Thigh', 'Calf', 'Foot']]] as const) l.forEach((name, i) => add(`${s}_${name}`, (r) => [along(a + i, a + i + 1)(r), limb(r, a)]))
+    this.hipGap.copy(this.at(B.Pelvis, v())).sub(d.middle).applyQuaternion(this.basis(...trunk('hips')(d), this.q1).invert()); return d
+  }
+  /** Rotation with y along `dir` and x as close to `side` as it can be. */
+  private basis(dir: THREE.Vector3, side: THREE.Vector3, o: THREE.Quaternion) { dir.normalize(); side.addScaledVector(dir, -side.dot(dir)); if (side.lengthSq() < 1e-8) side.set(dir.y, -dir.x, 0.001); side.normalize(); return o.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, dir, v().crossVectors(side, dir))) }
+  private toWorld(b: THREE.Object3D, p: THREE.Vector3 | undefined, q: THREE.Quaternion) { if (p) b.position.copy(b.parent!.worldToLocal(this.tmp[0].copy(p))); b.parent!.getWorldQuaternion(this.q2); b.quaternion.copy(this.q2.invert()).multiply(q); b.updateMatrixWorld(true) }
+  /** Lays the skeleton over the points of the ragdoll. */
+  private flop(p: Player) {
+    const d = this.doll!, G = this.group, q = new THREE.Quaternion(); G.position.set(p.pos[0], p.level, -p.pos[1]); G.updateMatrixWorld(true)
+    this.parts.forEach(({ b, f0, q0, now }, i) => { q.copy(this.basis(...now(d), this.q3)); const at = i ? undefined : v().copy(this.hipGap).applyQuaternion(q).add(d.middle); this.toWorld(b, at, q.multiply(f0).multiply(q0)) })
+    this.lain = { p: this.at(this.bones.Pelvis, v()), q: this.bones.Pelvis.getWorldQuaternion(new THREE.Quaternion()), l: this.pose.map((o) => o.b.quaternion.clone()) }
+    // on the back the body sits up towards its feet, on the belly it pushes itself up towards its head
+    const a = v().copy(d.chest.up).multiplyScalar(d.supine ? -1 : 1); this.yaw = Math.hypot(a.x, a.z) > 0.2 ? Math.atan2(-a.x, -a.z) : p.yaw; this.hip = this.air = 0; this.shift.set(0, 0); for (const l of this.legs) l.lift = 0
+  }
+  /** Getting up: from the pose on the ground over a crouch to the feet. */
+  private raise(left: number) {
+    const l = this.lain!, x = 1 - left / RISE, k = x * x * (3 - 2 * x), h = this.bones.Pelvis, at = this.at(h, v()), q = h.getWorldQuaternion(new THREE.Quaternion())
+    this.pose.forEach((o, i) => { if (o.b !== h) o.b.quaternion.copy(this.q3.copy(l.l[i]).slerp(o.b.quaternion, k)) }); this.group.updateMatrixWorld(true); this.toWorld(h, v().copy(l.p).lerp(at, k), this.q3.copy(l.q).slerp(q, k))
+    // no foot or hand through the ground on the way
+    let deep = 0; for (const [n, r] of [['L_Foot', 0.07], ['R_Foot', 0.07], ['L_Toe0', 0.02], ['R_Toe0', 0.02], ['L_Hand', 0.03], ['R_Hand', 0.03], ['Head', 0.1]] as const) { const o = this.at(this.bones[n], this.tmp[1]); deep = Math.max(deep, this.ground(o.x, -o.z) + r - o.y) } if (deep > 0) { this.group.position.y += Math.min(deep, 0.4) * Math.min(1, (1 - x) * 6); this.group.updateMatrixWorld(true) }
+  }
   update(p: Player, dt: number) {
     const B = this.bones, vel = p.vel, sp = (p.gait as string) === 'fly' ? 0 : p.speed, s = Math.sin(p.yaw), c = Math.cos(p.yaw), fwd = -s * vel.x + c * vel.y, rgt = c * vel.x + s * vel.y; this.t += dt
     // until the first real frame the head carries every material, so that the loading screen compiles them all
     if (dt > 0 && this.shown !== this.wanted) { this.shown = this.wanted; const h = this.head; h.mesh.material = this.shown ? h.real : h.ghost; h.mesh.receiveShadow = this.shown }
+    if (p.limp && this.doll) { this.flop(p); return } if (p.rise <= 0) this.doll = this.lain = undefined
     const flying = (p.gait as string) === 'fly'; this.fly += ((flying ? 1 : 0) - this.fly) * damp(flying ? 5 : 11, dt); if (this.fly < 0.002) this.fly = 0
     // the body follows the view; standing still it only turns once the head has turned far enough
     if (Number.isNaN(this.yaw)) this.yaw = p.yaw
     const goal = p.seat ? p.seat.yaw : p.yaw, off = wrap(goal - this.yaw), walking = p.speed > 0.3 || p.sit > 0; if (walking || Math.abs(off) > 0.75) this.turning = true; else if (Math.abs(off) < 0.03) this.turning = false
-    const down = Math.max(0, -p.pitch); if (this.turning || down > 0.5) this.yaw += off * damp(walking ? 16 : down > 0.5 ? 14 : 7, dt); const left = wrap(goal - this.yaw); if (Math.abs(left) > 1) this.yaw = goal - Math.sign(left)
+    const down = Math.max(0, -p.pitch); if (p.rise > 0) this.yaw += off * damp(3, dt); else if (this.turning || down > 0.5) this.yaw += off * damp(walking ? 16 : down > 0.5 ? 14 : 7, dt); const left = wrap(goal - this.yaw); if (Math.abs(left) > 1 && p.rise <= 0) this.yaw = goal - Math.sign(left)
     // hips point where the feet go: sideways steps turn them, walking backwards plays the gait in reverse
     let dir = sp > 0.25 ? Math.atan2(rgt, fwd) : 0; if (Math.abs(dir) > 1.75) dir = wrap(dir + Math.PI); dir = Math.max(-1.15, Math.min(1.15, dir)); this.hip += (dir - this.hip) * damp(10, dt)
     // blend weights by speed
@@ -99,7 +134,7 @@ export class Body {
     }
     // keep the neck under the eyes without copying every sway of the recording
     const neck = this.at(B.Neck, this.tmp[0]), gap = 0.1 + 0.085 * Math.min(1.3, down) + 0.05 * p.crouch, nx = p.pos[0] + F.x * -gap - neck.x, nz = -p.pos[1] + F.z * -gap - neck.z, k = dt ? damp(9, dt) : 1; this.shift.x += (nx - this.shift.x) * k; this.shift.y += (nz - this.shift.y) * k
-    G.position.x += this.shift.x; G.position.z += this.shift.y; if (p.sit > 0) G.position.y += 0.02 * p.sit; G.updateMatrixWorld(true)
+    G.position.x += this.shift.x; G.position.z += this.shift.y; if (p.sit > 0) G.position.y += 0.02 * p.sit; G.updateMatrixWorld(true); if (p.rise > 0 && this.lain) this.raise(p.rise)
   }
   /** Two-bone IK: thigh and calf reach the ankle target, the knee bends towards `F`. */
   private solve(l: Leg, target: THREE.Vector3, F: THREE.Vector3, footRot: THREE.Quaternion) {

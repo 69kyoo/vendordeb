@@ -71,7 +71,7 @@ export class Ambience {
     this.state.traffic = traffic; this.state.green = green; this.state.roadAt = [r0.p, r1.p]
     // wind drifts slowly between calm and breezy
     this.due.gust -= step; if (this.due.gust < 0) { this.windTo = rand(0.2, 1); this.due.gust = rand(7, 20) } this.wind += (this.windTo - this.wind) * (1 - Math.exp(-step / 5))
-    this.beds.city.level(0.2 + 0.24 * traffic); this.beds.wind.level((0.1 + 0.34 * green) * (0.35 + this.wind)); this.beds.birds.level(0.05 + 0.3 * green)
+    this.beds.city.level(0.2 + 0.24 * traffic); this.beds.wind.level((0.1 + 0.34 * green) * (0.35 + this.wind) * this.gale + 0.12 * Math.max(0, this.gale - 1)); this.beds.birds.level((0.05 + 0.3 * green) / Math.max(1, this.gale))
     ;[r0, r1].forEach((r, i) => { const R = this.roads[i]; this.put(R.pan, r.p[0], r.p[1], 1, 0.9); R.bed.level((i ? 0.5 : 0.75) * (0.35 + 0.65 * r.w)); R.f.frequency.setTargetAtTime(900 + 5200 * Math.exp(-r.d / 45), t, 0.8) })
     let w = this.waters[0], best = -1; for (const q of this.waters) { const s = q.k / (4 + Math.hypot(q.x - e.x, q.y - e.y)); if (s > best) { best = s; w = q } } const wd = Math.hypot(w.x - e.x, w.y - e.y); if (wd > 70) this.water!.bed.level(0, 1); else { this.put(this.water!.pan, w.x, w.y, 1.2, 0.5); this.water!.bed.level(1.15 * w.k) }
     for (const b of Object.values(this.beds)) b.tick(); this.roads.forEach((r) => r.bed.tick()); if (wd < 80) this.water!.bed.tick()
@@ -131,6 +131,15 @@ export class Ambience {
       const n = c.createBufferSource(); n.buffer = b; n.loop = true; const band = (type: BiquadFilterType, hz: number, q: number) => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; n.connect(f).connect(g).connect(this.duck!); return g }; this.shower = { n, hiss: band('highpass', 2600, 0.4), patter: band('bandpass', 780, 0.5) }; n.start()
     }
     const t = c.currentTime; this.shower.hiss.gain.setTargetAtTime(k * 0.085, t, 0.6); this.shower.patter.gain.setTargetAtTime(k * k * 0.13, t, 0.6)
+  }
+  /** Multiplier of the wind, for the trainer. */ gale = 1
+  private rumble?: AudioBuffer
+  /** Thunder from noise: a crack when it is near, and a long roll. The noise is made only once, because a picture must not wait for it; each thunder gets its own course. */
+  thunder(delay: number, near: number) {
+    const c = this.ctx; if (!c || !this.duck || c.state !== 'running') return; const T = 4.5, t = c.currentTime + delay, N = 180
+    if (!this.rumble) { const b = (this.rumble = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)), d = b.getChannelData(0); let low = 0; for (let i = 0; i < d.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.05; d[i] = low * 2.6 } }
+    const rolls = Array.from({ length: 6 }, () => [rand(0, 2.6), rand(0.3, 1)]), course = Float32Array.from({ length: N }, (_, i) => { const s = (i / (N - 1)) * T; let e = Math.exp(-s * 1.1) * 0.5; for (const [at, k] of rolls) if (s > at) e += k * Math.exp(-(s - at) * 2.6) * Math.min(1, (s - at) * 12); return e * Math.min(1, s * 60, (T - s) * 2) * (0.35 + 0.5 * near) })
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.rumble; n.loop = true; f.type = 'lowpass'; f.frequency.value = 160 + 1100 * near * near; g.gain.value = 0; g.gain.setValueCurveAtTime(course, t, T); n.connect(f).connect(g).connect(this.duck); n.start(t, rand(0, 2)); n.stop(t + T + 0.05)
   }
   /** Metal against something solid. */
   crash(v: number) {

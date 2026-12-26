@@ -4,6 +4,7 @@ import { lampMap, REACH } from '../src/sim/lamplight'
 import { Mirror } from '../src/sim/mirror'
 import { Drip, Puffs, type Puff } from '../src/sim/puffs'
 import { DUSK, overcast, SKIES } from '../src/sim/sky'
+import { Storm } from '../src/sim/weather'
 
 const puff = (o: Partial<Puff> = {}): Puff => ({ x: 0, y: 0, z: 0, vx: 0, vy: 1, vz: 0, size: 0.2, grow: 1, alpha: 0.5, life: 1, grey: 1, ...o })
 
@@ -49,6 +50,13 @@ describe('weather and hours', () => {
   })
 })
 
+describe('storm', () => {
+  it('flashes, thunders after the light and falls dark again', () => {
+    const heard: number[] = [], s = new Storm((d) => heard.push(d), () => 0.5); let top = 0; for (let i = 0; i < 60 * 40; i++) top = Math.max(top, s.update(1 / 60, true)); expect(heard.length).toBeGreaterThan(1); expect(heard.length).toBeLessThan(5); expect(heard[0]).toBeGreaterThan(0.4); expect(top).toBeGreaterThan(0.4); expect(top).toBeLessThanOrEqual(1)
+    const q = new Storm(() => heard.push(-1), () => 0.5); for (let i = 0; i < 3000; i++) expect(q.update(1 / 60, false)).toBe(0); q.bolt(); expect(q.update(1 / 60, false)).toBeGreaterThan(0.2); for (let i = 0; i < 90; i++) q.update(1 / 60, false); expect(q.light).toBe(0)
+  })
+  it('clouds dim the sun without rain', () => { const c = overcast(SKIES.golden, 0, 1); expect(c.sun).toBeLessThan(2); expect(c.density).toBeCloseTo(SKIES.golden.density) })
+})
 describe('mirror', () => {
   it('draws every second picture, and all of them while the view turns or drives quickly', () => {
     const m = new Mirror(), c = new THREE.PerspectiveCamera(); c.updateMatrixWorld(); const due = (f: () => void) => Array.from({ length: 6 }, () => { f(); c.updateMatrixWorld(); return m.due(c) })
