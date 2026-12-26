@@ -71,7 +71,7 @@ A timed run helped by the trainer never counts as a record. All times of day use
 
 ### Picture
 
-The default light is one warm sun 14 degrees above the horizon. Rain has not dried yet: one noise mask sets the roughness of the ground, about 0.85 where dry, 0.2 where wet and near 0 in puddles. Order of a frame: the city mirrored below the ground, the city with ambient occlusion, height fog with light rays, the temporal resolve, motion blur by the speed of each object, bloom of what is brighter than white, and the ACES curve with the colours of the hour last. Falling rain is drawn over the finished picture.
+The default light is one warm sun 14 degrees above the horizon. Rain has not dried yet: one noise mask sets the roughness of the ground, about 0.85 where dry, about 0.45 where wet, so that stone only shimmers, and near 0 in puddles, the only real mirrors. Order of a frame: the city mirrored below the ground, the city with ambient occlusion, height fog with light rays, the temporal resolve, motion blur by the speed of each object, bloom of what is brighter than white, and the ACES curve with the colours of the hour last. Falling rain is drawn over the finished picture.
 
 Rain wets all open ground, puts rings on standing water and brings its own sound. Exhaust, tyre smoke, spray, steam from drains and splashes share one store of 900 particles (`src/sim/puffs.ts`), so nothing is created while playing. Lamps and headlights show as cones of light, more clearly in rain and haze.
 

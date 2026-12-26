@@ -29,14 +29,14 @@ const BOX = /* glsl */ `vec2 vdBox(vec3 p,vec3 n){n=normalize(n);if(abs(n.y)>.99
 const SHADE = /* glsl */ `
 {float s=vdSh();vec3 k=mix(vec3(.2,.17,.14),vec3(1.),pow(vec3(s),vec3(.82,.9,1.)));reflectedLight.indirectDiffuse*=k;reflectedLight.indirectSpecular*=mix(.22,1.,s);}`
 /**
- * Rain that has not dried yet. One mask drives everything: dry ground keeps a roughness of about 0.85, wet ground comes down to 0.2 and
- * puddles to almost nothing. While it rains no open ground stays dry. Water gathers in hollows, along kerbs and in the wheel tracks, and never under a roof.
+ * Rain that has not dried yet. One mask drives everything: wet stone turns darker but stays rough, about 0.45, so it only shimmers.
+ * Standing water alone is a mirror. While it rains no open ground stays dry. Water gathers in hollows, along kerbs and in the wheel tracks, and never under a roof.
  */
 const WET = /* glsl */ `
 void vdSoak(inout vec3 col,float low){if(wet<=0.||vdN.y<.9||vdW.y>.3)return;
-float b=vdFbm(vdW.xz*.05+11.)*.72+vdFbm(vdW.xz*.42+4.)*.28+low+(wet-1.)*.45+rain*.075,open=smoothstep(.3,.6,vdSh());
-vdWetA=max(smoothstep(.39,.54,b),min(1.,rain*2.5))*open;vdPud=smoothstep(.58,.608,b)*open;col*=mix(vec3(1.),vec3(.5,.49,.5),vdWetA)*mix(1.,.8,vdPud);}
-float vdDamp(float r){return mix(mix(r,mix(.2,.11,rain),vdWetA),.02,vdPud);}`
+float b=vdFbm(vdW.xz*.05+11.)*.72+vdFbm(vdW.xz*.42+4.)*.28+low+(vdNoise(vdW.xz*3.1)-.5)*.035+(wet-1.)*.45+rain*.06,open=smoothstep(.3,.6,vdSh());
+vdWetA=max(smoothstep(.39,.54,b),min(1.,rain*2.5))*open;vdPud=smoothstep(.635,.665,b)*open;col*=mix(vec3(1.),vec3(.62,.61,.61),vdWetA)*mix(1.,.72,vdPud);}
+float vdDamp(float r){return mix(r*mix(1.,mix(.6,.5,rain),vdWetA),.045,vdPud);}`
 /** Rings that falling drops draw on standing water, as a slope. */
 const RINGS = /* glsl */ `
 vec2 vdRings(vec2 p){vec2 s=vec2(0.);for(int i=0;i<3;i++){float o=float(i);vec2 q=p*(1.9+o*.9)+o*5.3,c=floor(q),f=fract(q);float h=vdHash(c+o*17.),a=vdT*(1.1+.4*h)+h*9.,t=fract(a),k=vdHash(c+floor(a)*1.37+o);if(k>.25+.75*rain)continue;
@@ -60,7 +60,8 @@ const MIRROR = /* glsl */ `
 if(vdWetA>.01&&mirrorK>0.){vec4 h=mirrorM*vec4(vdW,1.);vec2 u=h.xy/h.w;vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
  u+=(normal-up).xy*vec2(.16,.3)*(1.-.6*vdPud);float ro=material.roughness,l=max(0.,7.2*sqrt(ro)-.9),s=.0035+.05*ro,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
  vec3 c=textureLod(mirrorT,u+vec2(j*s*.4,j*s),l).rgb*.4+textureLod(mirrorT,u+vec2(-j*s*.4,(j+1.)*s),l).rgb*.3+textureLod(mirrorT,u+vec2(j*s*.3,(j-1.)*s),l).rgb*.3;
- vec2 e=smoothstep(vec2(-.02),vec2(.03),u)*smoothstep(vec2(-.02),vec2(.03),1.-u);radiance=mix(radiance,c,smoothstep(0.,.35,vdWetA)*mirrorK*e.x*e.y);}`
+ vec2 e=smoothstep(vec2(-.02),vec2(.03),u)*smoothstep(vec2(-.02),vec2(.03),1.-u);radiance=mix(radiance,c,smoothstep(0.,.35,vdWetA)*mirrorK*e.x*e.y);}
+radiance*=mix(1.,.5,vdWetA*(1.-vdPud)); // the thin film on stone is broken by its grain`
 const BEAM = /* glsl */ `
 if(beam>0.){vec3 q=(beamM*vec4(vdW,1.)).xyz,n=mat3(beamM)*inverseTransformDirection(normal,viewMatrix);if(q.x>2.1&&q.x<90.)for(int i=0;i<2;i++){vec3 d=q-vec3(1.95,.64,float(i)*1.3-.65);vec2 a=d.yz/d.x;float r=dot(d,d),e=22000./(r+60.)*pow(max(-dot(n,d)/sqrt(r),0.),.55);
  reflectedLight.directDiffuse+=vec3(1.,.93,.82)*beam*e/(1.+.12*e)*exp(-a.y*a.y*5.)*(smoothstep(.035,-.03,a.x)*.96+.04)*smoothstep(90.,45.,q.x)*BRDF_Lambert(mix(material.diffuseColor,vec3(.24),.3));}}`
@@ -99,7 +100,7 @@ function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false, road
     s.fragmentShader = s.fragmentShader.replace('vec4 diffuseColor', 'float vdDull=0.,vdDeep=0.,vdLow=0.;vec4 diffuseColor')
     if (road) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vdW;${CARVE}`).replace('varying vec3 vdW;varying vec3 vdN;', 'varying vec3 vdN;')
     if (ground) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', `roughnessFactor=vdDamp(clamp(${road ? 'mix(roughnessFactor,.85,.6)+vdDull' : 'roughnessFactor'},.3,1.));\n#include <metalnessmap_fragment>`)
-      .replace('#include <lights_physical_fragment>', `{${road ? 'vec3 c=vdCarve(vec3(0.,1.,0.),vdDeep);normal=normalize(normal+(viewMatrix*vec4(c-vec3(0.,1.,0.),0.)).xyz);' : ''}normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(vdPud,vdWetA*.45)));if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz);}}\n#include <lights_physical_fragment>`)
+      .replace('#include <lights_physical_fragment>', `{${road ? 'vec3 c=vdCarve(vec3(0.,1.,0.),vdDeep);normal=normalize(normal+(viewMatrix*vec4(c-vec3(0.,1.,0.),0.)).xyz);' : ''}normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(vdPud,vdWetA*.1)));if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz);}}\n#include <lights_physical_fragment>`)
     crisp(s)
   }
   m.customProgramCacheKey = () => `boxed${macro}${grass}${road}${ground}`; return m
@@ -111,7 +112,7 @@ function boxed(m: THREE.MeshStandardMaterial, macro: number, grass = false, road
  */
 const PATTERN = /* glsl */ `
 vec4 vdA=texelFetch(palT,ivec2(0,vdRow),0),vdB=texelFetch(palT,ivec2(1,vdRow),0),vdC=texelFetch(palT,ivec2(2,vdRow),0),vdD=texelFetch(palT,ivec2(3,vdRow),0);
-vec3 vdCol=vdA.rgb,vdNn=normalize(vdN),vdBump=vec3(0.);float vdRough=vdA.a,vdMetal=vdB.a;int vdK=int(vdC.a+.5);
+vec3 vdCol=vdA.rgb,vdNn=normalize(vdN),vdBump=vec3(0.);float vdGap=0.;float vdRough=vdA.a,vdMetal=vdB.a;int vdK=int(vdC.a+.5);
 {vec2 q=vdBox(vdW,vdN),gx=dFdx(q)*fine,gy=dFdy(q)*fine;float px=max(length(dFdx(vdW)),length(dFdy(vdW)))*fine;vec3 T=abs(vdNn.y)>.995?vec3(1.,0.,0.):normalize(vec3(vdNn.z,0.,-vdNn.x)),B=cross(vdNn,T);
 float big=vdFbm(q*.35+vdNn.xz*7.),mid=vdFbm(q*1.9+3.7);
 if(vdK==0){vdCol*=1.+(big-.5)*.2+(mid-.5)*.12+(vdNoise(q*95.)*.6+vdNoise(q*260.+7.)*.4-.5)*.16*(1.-smoothstep(.002,.012,px));vdRough=clamp(vdRough+(big-.5)*.16,.04,1.);vdCol=mix(vdCol,vec3(.038,.033,.028),smoothstep(.42,.85,mid)*vdD.x);vdRough=clamp(vdRough+(mid-.5)*.25,.04,1.);}
@@ -125,12 +126,12 @@ else if(vdK==2||vdK==3){
  float r=floor(p.y/w.y);vec2 c=vec2(p.x/w.x+mod(r,2.)*.5,p.y/w.y),id=floor(c),g=abs(fract(c)-.5)*w;vec2 e=w*.5-g;float d=min(e.x,e.y),h=vdHash(id+.37),far=smoothstep(w.y*.35,w.y*1.2,px);
  vec3 stone=mix(a,b,h)*mix(vdK==3?.9+.2*vdHash(id*1.7+5.):.86+.24*vdHash(id*1.7+5.),1.,far);float j=(1.-smoothstep(gap*.5,gap*.5+max(.004,px),d))*(1.-smoothstep(w.y*.1,w.y*.5,px)*.82);
  {vec2 t=vdK==3?(floor(vec2(vdHash(id+7.7),vdHash(id+2.9))*5.)+.12+.76*fract(c))/5.:q/.9;float ts=vdK==3?.76/(5.*w.x):1./.9;vec2 gr=textureGrad(grainT,t,gx*ts,gy*ts).rg;stone*=1.+(vdK==3?gr.r-.5:gr.g-.5)*(vdK==3?1.15:.9);}
- vdCol=mix(stone,vdC.rgb,j*(vdK==3?.62:.9));vdCol*=.92+.16*mid;vec2 s=sign(fract(c)-.5);float k=(1.-smoothstep(0.,.018,d))*(1.-smoothstep(.004,.02,px));vdBump=(e.x<e.y?T*s.x:B*s.y)*k*.6;
+ vdCol=mix(stone,vdC.rgb,j*(vdK==3?.62:.9));vdGap=j*.045+(h-.5)*.03*(1.-far);vdCol*=.92+.16*mid;vec2 s=sign(fract(c)-.5);float k=(1.-smoothstep(0.,.018,d))*(1.-smoothstep(.004,.02,px));vdBump=(e.x<e.y?T*s.x:B*s.y)*k*.6;
  if(vdK==3){vdCol=mix(vdCol*vec3(.8,.79,.77),vdCol*vec3(.45,.43,.41),smoothstep(.5,.78,vdFbm(q*.12))*.42);vdCol=mix(vdCol,vdCol*.45,smoothstep(.66,.8,vdFbm(q*1.7+9.))*.3);vdRough=clamp(.62+.3*vdFbm(q*.6),.4,.95);}else vdCol=mix(vdCol,vec3(.072,.061,.045),smoothstep(.45,.85,big)*.35);}
 else if(vdK==9){
  vec2 p=vdW.xz-vdD.zw;float r=length(p),k0=floor(r/vdD.x),n=max(6.,floor(6.2832*(k0+.5)*vdD.x/vdD.y));vec2 c=vec2((atan(p.y,p.x)/6.2832+.5)*n+mod(k0,2.)*.5,r/vdD.x),id=vec2(mod(floor(c.x),n),k0),w=vec2(6.2832*r/n,vdD.x),e=w*.5-abs(fract(c)-.5)*w;float d=min(e.x,e.y),h=vdHash(id+.37),far=smoothstep(.06,.24,px),b=mod(floor(k0/4.),3.);
  vec3 s=mix(vdCol,b<.5?vdCol*.93:b<1.5?vdB.rgb:vdC.rgb,.75);s*=mix(.78+.4*h,1.,far);vec2 t=(floor(vec2(h,vdHash(id+2.9))*5.)+.15+.7*fract(c))/5.;s*=1.+(textureGrad(grainT,t,gx*.7,gy*.7).r-.5)*1.1*(1.-far);
- float j=(1.-smoothstep(.004,.004+max(.005,px),d))*(1.-smoothstep(.03,.12,px)*.8);vdCol=mix(s,vec3(.11,.1,.085),j*.72)*(.9+.2*mid);vdRough=.8;}
+ float j=(1.-smoothstep(.004,.004+max(.005,px),d))*(1.-smoothstep(.03,.12,px)*.8);vdCol=mix(s,vec3(.11,.1,.085),j*.72)*(.9+.2*mid);vdGap=j*.045;vdRough=.8;}
 else if(vdK==4){vdCol=mix(vdCol,vdB.rgb,smoothstep(.4,.8,big)*.4);float f=abs(fract(q.x/vdD.x)-.5)*vdD.x,k=1.-smoothstep(.018,.03,vdD.x*.5-f);vdBump=T*sign(fract(q.x/vdD.x)-.5)*k*.8*(1.-smoothstep(.02,.1,px));vdCol*=1.-.25*k*(1.-smoothstep(.02,.1,px));}
 else if(vdK==5||vdK==6){vec2 p=q*(vdK==5?28.:1.4);vec2 i=floor(p);float d1=9.,d2=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=i+vec2(x,y);float h=vdHash(o+.5);vec2 v=o+vec2(h,vdHash(o+17.3))-p;float l=dot(v,v);if(l<d1){d2=d1;d1=l;id=h;}else d2=min(d2,l);}
  float e=sqrt(d2)-sqrt(d1),j=(1.-smoothstep(.04,.1,e))*(1.-smoothstep(.3,1.2,px*(vdK==5?28.:1.4)));vdCol=vdK==5?mix(mix(vdCol,vdD.x>.5?mix(vdCol,vdB.rgb,.5):vec3(.063,.44,.508),smoothstep(0.,.5,id)),vdB.rgb,smoothstep(.55,1.,id)):mix(vdCol,vdB.rgb,vdFbm(q*2.2));vdCol=mix(vdCol,vdC.rgb,j);}
@@ -138,7 +139,7 @@ else if(vdK==7){float up=clamp(vdNn.y*.5+.5,0.,1.)*mid;vdCol=mix(vdCol,vdB.rgb,s
 else if(vdK==8){float g=vdNoise(vec2(q.x*4.,q.y*56.)+vdHash(floor(q*9.))*0.)*.6+vdNoise(vec2(q.x*9.,q.y*140.))*.4;vdCol=mix(vdCol,vdB.rgb,mix(smoothstep(.25,.75,g),.5,smoothstep(.004,.03,px)));}
 }
 diffuseColor.rgb=mix(vec3(dot(vdCol,vec3(.3,.6,.1))),vdCol,vdK==1?.84:.94);
-if(vdK==3||vdK==9){vdRough=mix(vdRough,.85,.5);vdSoak(diffuseColor.rgb,0.);vdRough=vdDamp(vdRough);vdBump*=1.-.8*vdPud;if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));vdBump+=vec3(r.x,0.,r.y);}}`
+if(vdK==3||vdK==9){vdRough=mix(vdRough,.85,.5);vdSoak(diffuseColor.rgb,vdGap);vdRough=vdDamp(vdRough);vdBump*=1.-.8*vdPud;if(rain>0.&&vdWetA>.05){vec2 r=vdRings(vdW.xz)*.95*max(vdPud,vdWetA*.3)*smoothstep(24.,8.,length(vViewPosition));vdBump+=vec3(r.x,0.,r.y);}}`
 /**
  * Night light worked out per pixel instead of with real lamps, after a blue-hour photograph: floodlights on the ground throw amber up
  * the front and the towers, undersides of cornices catch most of it, side walls little. The table's last number tells what shines.
